@@ -173,12 +173,19 @@ final class AppState: ObservableObject {
     func buildSuggestions() {
         isBuildingSuggestions = true
         let tree = root
+        suggestions = []
+        selectedItems = []
         Task.detached(priority: .userInitiated) {
-            let list = SuggestionEngine.build(scan: tree)
+            let list = SuggestionEngine.build(scan: tree) { s in
+                // Show each suggestion as soon as it is ready; safe ones are ticked for the user.
+                Task { @MainActor in
+                    guard !self.suggestions.contains(where: { $0.id == s.id }) else { return }
+                    self.suggestions.append(s)
+                    if s.safeness == .safe { self.selectedItems.formUnion(s.items.map(\.path)) }
+                }
+            }
             await MainActor.run {
                 self.suggestions = list
-                // Preselect everything marked safe.
-                self.selectedItems = Set(list.filter { $0.safeness == .safe }.flatMap { $0.items.map(\.path) })
                 self.isBuildingSuggestions = false
             }
         }

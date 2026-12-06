@@ -1,5 +1,12 @@
 # What's new in MacSweep
 
+## 0.1.1
+* Pages no longer slide out of the window.
+* Cleanup suggestions appear one by one as they are found, much faster.
+* Large Files and Duplicates show only your own files by default (tick the box to include app data).
+* Big duplicate groups are collapsed, with a Show all button.
+* The window always fits your screen.
+
 ## 0.1.0
 First version.
 * Scan your whole Mac or just your files, and see every folder on a clickable Space Map.

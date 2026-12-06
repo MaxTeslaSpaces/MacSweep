@@ -61,49 +61,57 @@ public enum SuggestionEngine {
         return DiskScanner.size(of: path).bytes
     }
 
-    public static func build(scan: FileNode?, minimumItemSize: Int64 = 1_000_000) -> [Suggestion] {
+    /// Runs every rule in parallel. `onEach` is called (on a background thread) as soon as a rule has a result,
+    /// so the screen can fill in progressively. Returns the full list in a stable order.
+    public static func build(scan: FileNode?, minimumItemSize: Int64 = 1_000_000,
+                             onEach: ((Suggestion) -> Void)? = nil) -> [Suggestion] {
         treeLock.lock(); defer { treeLock.unlock() }
         tree = scan
         defer { tree = nil }
-        var out: [Suggestion] = []
-        func add(_ s: Suggestion?) {
-            guard var s else { return }
-            s.items = s.items.filter { $0.size >= minimumItemSize || s.safeness == .info }.sorted { $0.size > $1.size }
-            if !s.items.isEmpty { out.append(s) }
+        let h = home
+        var rules: [() -> [Suggestion?]] = [
+            { [folderContents("caches", "App caches", h + "/Library/Caches",
+                              "Temporary files apps keep to load faster. Apps rebuild them automatically when needed.",
+                              .system, .safe, "internaldrive", skip: ["com.apple.HomeKit", "CloudKit", "com.apple.ap.adprivacyd", "MacSweep", "com.maxteslaspaces.macsweep"])] },
+            { [folderContents("logs", "Log files", h + "/Library/Logs",
+                              "Diagnostic records written by apps and macOS. Only useful when troubleshooting.",
+                              .system, .safe, "doc.text.magnifyingglass", skip: ["MacSweep.log"])] },
+            { [trash()] },
+            { [mailDownloads()] },
+            { [iosBackups()] },
+            { [installers()] },
+            { [oldDownloads()] },
+            { [contentsOfExisting("xcode-derived", "Xcode build data", [h + "/Library/Developer/Xcode/DerivedData"],
+                                  "Build products Xcode recreates the next time you build a project.", .developer, .safe, "hammer")] },
+            { [contentsOfExisting("xcode-support", "Old device support files",
+                                  ["iOS", "watchOS", "tvOS", "visionOS", "macOS"].map { h + "/Library/Developer/Xcode/\($0) DeviceSupport" },
+                                  "Debug symbols Xcode copies from every iPhone or iPad you plugged in. They download again if needed.",
+                                  .developer, .safe, "iphone")] },
+            { [contentsOfExisting("xcode-archives", "Xcode archives", [h + "/Library/Developer/Xcode/Archives"],
+                                  "Builds of apps you exported. Keep the ones you may need to resubmit.", .developer, .review, "archivebox")] },
+            { [contentsOfExisting("simulators", "Simulator caches", [h + "/Library/Developer/CoreSimulator/Caches"],
+                                  "Cached data for the iPhone simulator. Rebuilt automatically.", .developer, .safe, "ipad")] },
+            { [devCaches()] },
+            { [adobeCaches()] },
+            { [unusedApps()] },
+            { tips().map { Optional($0) } },
+        ]
+        if let scan {
+            rules += [{ [nodeModules(scan)] }, { [finalCut(scan)] }, { [resolveCache(scan)] }, { [largeOld(scan)] }]
         }
 
-        add(folderContents("caches", "App caches", home + "/Library/Caches",
-                           "Temporary files apps keep to load faster. Apps rebuild them automatically when needed.",
-                           .system, .safe, "internaldrive", skip: ["com.apple.HomeKit", "CloudKit", "com.apple.ap.adprivacyd", "MacSweep"]))
-        add(folderContents("logs", "Log files", home + "/Library/Logs",
-                           "Diagnostic records written by apps and macOS. Only useful when troubleshooting.",
-                           .system, .safe, "doc.text.magnifyingglass", skip: ["MacSweep.log"]))
-        add(trash())
-        add(mailDownloads())
-        add(iosBackups())
-        add(installers())
-        add(oldDownloads())
-        add(contentsOfExisting("xcode-derived", "Xcode build data", [home + "/Library/Developer/Xcode/DerivedData"],
-                               "Build products Xcode recreates the next time you build a project.", .developer, .safe, "hammer"))
-        add(contentsOfExisting("xcode-support", "Old device support files",
-                               ["iOS", "watchOS", "tvOS", "visionOS", "macOS"].map { home + "/Library/Developer/Xcode/\($0) DeviceSupport" },
-                               "Debug symbols Xcode copies from every iPhone or iPad you plugged in. They download again if needed.",
-                               .developer, .safe, "iphone"))
-        add(contentsOfExisting("xcode-archives", "Xcode archives", [home + "/Library/Developer/Xcode/Archives"],
-                               "Builds of apps you exported. Keep the ones you may need to resubmit.", .developer, .review, "archivebox"))
-        add(contentsOfExisting("simulators", "Simulator caches", [home + "/Library/Developer/CoreSimulator/Caches"],
-                               "Cached data for the iPhone simulator. Rebuilt automatically.", .developer, .safe, "ipad"))
-        add(devCaches())
-        if let scan { add(nodeModules(scan)) }
-        add(adobeCaches())
-        if let scan {
-            add(finalCut(scan))
-            add(resolveCache(scan))
-            add(largeOld(scan))
+        var results = [[Suggestion]](repeating: [], count: rules.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: rules.count) { i in
+            let found: [Suggestion] = rules[i]().compactMap { s in
+                guard var s else { return nil }
+                s.items = s.items.filter { $0.size >= minimumItemSize || s.safeness == .info }.sorted { $0.size > $1.size }
+                return s.items.isEmpty ? nil : s
+            }
+            lock.withLock { results[i] = found }
+            found.forEach { onEach?($0) }
         }
-        add(unusedApps())
-        out.append(contentsOf: tips())
-        return out
+        return results.flatMap { $0 }
     }
 
     // MARK: rules

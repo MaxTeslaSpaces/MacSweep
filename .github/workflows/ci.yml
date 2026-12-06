@@ -24,9 +24,10 @@ jobs:
           mkdir -p shots
           # Some sample clutter so the screens have something to show
           mkdir -p ~/Downloads ~/Desktop ~/Movies/Old
-          for i in 1 2 3; do mkfile -n 300m ~/Movies/Old/export_v$i.mov; done
+          head -c 300000000 /dev/urandom > ~/Movies/Old/export_v1.mov
+          for i in 2 3; do head -c 200000000 /dev/urandom > ~/Movies/Old/export_v$i.mov; done
           cp ~/Movies/Old/export_v1.mov ~/Desktop/"export_v1 copy.mov"
-          mkfile -n 120m ~/Downloads/Installer.dmg
+          head -c 120000000 /dev/urandom > ~/Downloads/Installer.dmg
           for n in "Screenshot 2024-05-01 at 10.00.00.png" "Invoice 2231.pdf" notes.txt budget.xlsx; do echo x > ~/Desktop/"$n"; done
           for s in overview spacemap cleanup largefiles duplicates apps organize; do
             build/MacSweep.app/Contents/MacOS/MacSweep --demo "$s" &

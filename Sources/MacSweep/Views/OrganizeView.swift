@@ -115,7 +115,7 @@ struct OrganizeView: View {
                                     Image(systemName: "folder.fill").foregroundStyle(.tint)
                                     Text(g.name).font(.headline)
                                     Spacer()
-                                    Text("\(g.moves.count) files").foregroundStyle(.secondary)
+                                    Text(g.moves.count == 1 ? "1 file" : "\(g.moves.count) files").foregroundStyle(.secondary)
                                 }
                                 Divider()
                                 ForEach(g.moves.prefix(40)) { m in
