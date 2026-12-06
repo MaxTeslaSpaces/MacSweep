@@ -28,6 +28,7 @@ struct ContentView: View {
                     case .duplicates: DuplicatesView()
                     case .apps: AppsView()
                     case .organize: OrganizeView()
+                    case .history: HistoryView()
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -46,6 +47,7 @@ struct ContentView: View {
         switch s {
         case .suggestions where state.reclaimableTotal > 0: return Text(Fmt.bytes(state.reclaimableTotal))
         case .duplicates where !state.duplicateGroups.isEmpty: return Text("\(state.duplicateGroups.count)")
+        case .history where state.savingsTotals.freed > 0: return Text(Fmt.bytes(state.savingsTotals.freed))
         default: return nil
         }
     }
@@ -122,12 +124,36 @@ struct CleanReportSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let r = state.lastClean {
-                Label(r.removedCount > 0 ? "Cleaned \(Fmt.bytes(r.removedBytes))" : "Nothing was removed",
+                Text("This run").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Label(r.removedCount > 0 ? "Saved \(Fmt.bytes(r.removedBytes))" : "Nothing was removed",
                       systemImage: r.removedCount > 0 ? "checkmark.circle.fill" : "info.circle")
-                    .font(.title2.weight(.semibold))
+                    .font(.largeTitle.weight(.bold))
                     .foregroundStyle(r.removedCount > 0 ? .green : .secondary)
-                Text("\(r.removedCount) item(s) moved to the Trash. You can still put them back from the Trash.")
-                    .foregroundStyle(.secondary)
+                ForEach(state.lastRuns) { run in RunSummary(run: run) }
+                if state.lastRuns.contains(where: { !$0.isFreed }) {
+                    Text("Items moved to the Trash can still be put back. The space comes back to your Mac when the Trash is emptied.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if !r.removedItems.isEmpty {
+                    DisclosureGroup("Show the \(r.removedItems.count) item(s)") {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 3) {
+                                ForEach(Array(r.removedItems.sorted { $0.size > $1.size }.prefix(100).enumerated()), id: \.offset) { _, i in
+                                    HStack {
+                                        Text(Fmt.path(i.path)).lineLimit(1).truncationMode(.middle)
+                                        Spacer()
+                                        Text(Fmt.bytes(i.size)).monospacedDigit().foregroundStyle(.secondary)
+                                    }.font(.caption)
+                                }
+                            }
+                        }.frame(maxHeight: 160)
+                    }
+                }
+                HStack {
+                    Text("All time: \(Fmt.bytes(state.savingsTotals.freed)) freed")
+                    Spacer()
+                    Button("See History") { dismiss(); state.screen = .history }.buttonStyle(.link)
+                }.font(.callout)
                 if !r.failures.isEmpty || !r.skipped.isEmpty {
                     GroupBox("Not removed") {
                         ScrollView {
@@ -160,7 +186,50 @@ struct CleanReportSheet: View {
             }
         }
         .padding(24)
-        .frame(width: 480)
+        .frame(width: 520)
         .task { trashSize = await Task.detached { Cleaner.trashSize() }.value }
+    }
+}
+
+
+/// One line per run: what was done, how much, and whether the space is freed yet.
+struct RunSummary: View {
+    let run: SavingsRun
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: icon(run.kind)).foregroundStyle(.tint).frame(width: 20)
+                Text(run.title).font(.headline)
+                Text("\(run.count) item(s)").foregroundStyle(.secondary)
+                Spacer()
+                Text(Fmt.bytes(run.bytes)).font(.headline).monospacedDigit()
+                StatusPill(freed: run.isFreed)
+            }
+            if run.kind == .emptiedTrash, let a = run.freeBefore, let b = run.freeAfter, b > a {
+                Text("Free space on your Mac went from \(Fmt.bytes(a)) to \(Fmt.bytes(b)).")
+                    .font(.caption).foregroundStyle(.secondary).padding(.leading, 28)
+            }
+        }
+    }
+    func icon(_ k: SavingsRun.Kind) -> String {
+        switch k {
+        case .cleanup: return "sparkles"
+        case .trashed: return "trash"
+        case .merged: return "arrow.triangle.merge"
+        case .uninstalled: return "app.badge.checkmark"
+        case .emptiedTrash: return "trash.slash"
+        }
+    }
+}
+
+struct StatusPill: View {
+    let freed: Bool
+    var body: some View {
+        Text(freed ? "Freed" : "In Trash")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background((freed ? Color.green : Color.orange).opacity(0.15), in: Capsule())
+            .foregroundStyle(freed ? .green : .orange)
+            .help(freed ? "This space is back on your Mac." : "Still in the Trash. Empty the Trash to get this space back.")
     }
 }

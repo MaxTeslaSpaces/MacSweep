@@ -148,3 +148,21 @@ final class ExplainerTests: XCTestCase {
         XCTAssertEqual(AppCatalog.owner(of: "com.apple.Safari.SafeBrowsing")?.installed, true)
     }
 }
+
+final class SavingsTests: XCTestCase {
+    func testTotals() {
+        let now = Date()
+        var trashed = SavingsRun(date: now.addingTimeInterval(-60), kind: .cleanup, title: "Cleanup", bytes: 100, count: 2, items: [])
+        let merged = SavingsRun(date: now, kind: .merged, title: "Merged", bytes: 50, count: 1, items: [])
+        var t = SavingsLog.totals([trashed, merged])
+        XCTAssertEqual(t.freed, 50)
+        XCTAssertEqual(t.inTrash, 100)
+        XCTAssertEqual(t.thisMonth, 150)
+        trashed.freedDate = now
+        let emptied = SavingsRun(date: now, kind: .emptiedTrash, title: "Emptied", bytes: 100, count: 2, items: [])
+        t = SavingsLog.totals([trashed, merged, emptied])
+        XCTAssertEqual(t.freed, 150)
+        XCTAssertEqual(t.inTrash, 0)
+        XCTAssertEqual(t.thisMonth, 150)
+    }
+}

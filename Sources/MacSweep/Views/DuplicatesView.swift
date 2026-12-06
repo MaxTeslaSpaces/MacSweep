@@ -88,7 +88,7 @@ struct DuplicatesView: View {
                     let chosen = g.files.map(\.path).filter { state.duplicateSelection.contains($0) }
                     paths += chosen.count == g.files.count ? chosen.filter { $0 != g.keeper } : chosen
                 }
-                Task { await state.trash(paths, sizes: sizes) }
+                Task { await state.trash(paths, sizes: sizes, title: "Removed duplicate copies") }
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("At least one copy of every file is always kept.") }

@@ -29,7 +29,7 @@ jobs:
           cp ~/Movies/Old/export_v1.mov ~/Desktop/"export_v1 copy.mov"
           head -c 120000000 /dev/urandom > ~/Downloads/Installer.dmg
           for n in "Screenshot 2024-05-01 at 10.00.00.png" "Invoice 2231.pdf" notes.txt budget.xlsx; do echo x > ~/Desktop/"$n"; done
-          for s in overview spacemap cleanup largefiles duplicates apps organize; do
+          for s in overview spacemap cleanup largefiles duplicates apps organize history; do
             build/MacSweep.app/Contents/MacOS/MacSweep --demo "$s" &
             PID=$!
             sleep 40

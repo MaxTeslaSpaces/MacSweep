@@ -9,6 +9,7 @@ enum Screen: String, CaseIterable, Identifiable {
     case duplicates = "Duplicates"
     case apps = "Apps"
     case organize = "Organize"
+    case history = "History"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -19,6 +20,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .duplicates: return "square.on.square"
         case .apps: return "square.grid.2x2"
         case .organize: return "folder.badge.gearshape"
+        case .history: return "clock.arrow.circlepath"
         }
     }
 }
@@ -97,9 +99,21 @@ final class AppState: ObservableObject {
     init() {
         guard let demo else { return }
         let map: [String: Screen] = ["overview": .overview, "spacemap": .spaceMap, "cleanup": .suggestions,
-                                     "largefiles": .largeFiles, "duplicates": .duplicates, "apps": .apps, "organize": .organize]
+                                     "largefiles": .largeFiles, "duplicates": .duplicates, "apps": .apps, "organize": .organize, "history": .history]
         screen = map[demo] ?? .overview
-        if demo != "organize" && demo != "apps" {
+        if demo == "history" {
+            // Sample entries so the screen can be checked in automated screenshots (kept in memory only).
+            let d = Date()
+            savingsRuns = [
+                SavingsRun(date: d, kind: .emptiedTrash, title: "Emptied the Trash", bytes: 3_400_000_000, count: 41, items: [],
+                           freeBefore: 40_000_000_000, freeAfter: 43_400_000_000),
+                SavingsRun(date: d.addingTimeInterval(-600), kind: .cleanup, title: "Cleanup", bytes: 2_900_000_000, count: 38,
+                           items: [.init(path: NSHomeDirectory() + "/Library/Caches/com.google.Chrome", size: 1_200_000_000)], freedDate: d),
+                SavingsRun(date: d.addingTimeInterval(-86400), kind: .merged, title: "Merged duplicate copies", bytes: 900_000_000, count: 3, items: []),
+                SavingsRun(date: d.addingTimeInterval(-86400), kind: .uninstalled, title: "Uninstalled Zoom", bytes: 450_000_000, count: 6, items: []),
+            ]
+        }
+        if demo != "organize" && demo != "apps" && demo != "history" {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 self.startScan(.home)
@@ -235,6 +249,8 @@ final class AppState: ObservableObject {
     /// Replace the ticked extra copies with space sharing clones of the kept copy.
     func mergeSelectedDuplicates() async {
         isCleaning = true
+        let freeBefore = DiskInfo.startupVolume()?.reallyFree
+        lastRuns = []
         let work = duplicateGroups.map { g in (g, g.files.map(\.path).filter { duplicateSelection.contains($0) && $0 != g.keeper }) }
         let outcome: (Int, Int64, [(path: String, reason: String)]) = await Task.detached {
             var merged = 0; var freed: Int64 = 0; var fails: [(path: String, reason: String)] = []
@@ -249,7 +265,11 @@ final class AppState: ObservableObject {
         result.removedCount = outcome.0
         result.removedBytes = outcome.1
         result.failures = outcome.2
+        let mergedItems = work.flatMap { pair in pair.1.map { SavingsRun.Item(path: $0, size: pair.0.size) } }
+            .filter { i in !outcome.2.contains { $0.path == i.path } }
+        result.removedItems = mergedItems
         lastMergeReport = result
+        recordRun(.merged, "Merged duplicate copies", result, freeBefore: freeBefore)
         // Merged groups now share storage: drop them from the list.
         let mergedPaths = Set(work.flatMap { $0.1 }).subtracting(outcome.2.map(\.path))
         duplicateSelection.subtract(mergedPaths)
@@ -281,17 +301,48 @@ final class AppState: ObservableObject {
     // MARK: cleaning
 
     /// Moves paths to the Trash, then updates the tree and lists.
-    func trash(_ paths: [String], sizes: [String: Int64] = [:]) async {
+    func trash(_ paths: [String], sizes: [String: Int64] = [:], title: String = "Moved to Trash",
+               kind: SavingsRun.Kind = .trashed) async {
         guard !paths.isEmpty else { return }
         isCleaning = true
+        lastRuns = []
+        let before = DiskInfo.startupVolume()?.reallyFree
         let result = await Cleaner.moveToTrash(paths: paths, sizes: sizes)
         isCleaning = false
+        recordRun(kind, title, result, freeBefore: before)
         afterClean(result, removed: Set(paths))
+    }
+
+    // MARK: savings history
+
+    @Published var savingsRuns: [SavingsRun] = SavingsLog.all()
+    /// The runs made by the last action, shown in the result window.
+    @Published var lastRuns: [SavingsRun] = []
+    let sessionStart = Date()
+
+    var savingsTotals: SavingsLog.Totals { SavingsLog.totals(savingsRuns) }
+    var sessionTotals: SavingsLog.Totals { SavingsLog.totals(savingsRuns, since: sessionStart) }
+
+    private func recordRun(_ kind: SavingsRun.Kind, _ title: String, _ r: CleanResult, freeBefore: Int64?) {
+        guard r.removedCount > 0 else { return }
+        let run = SavingsRun(kind: kind, title: title, bytes: r.removedBytes, count: r.removedCount, items: r.removedItems,
+                             freeBefore: freeBefore, freeAfter: DiskInfo.startupVolume()?.reallyFree)
+        SavingsLog.record(run)
+        lastRuns.append(run)
+        savingsRuns = SavingsLog.all()
+    }
+
+    func clearHistory() {
+        SavingsLog.clear()
+        savingsRuns = []
     }
 
     func cleanSelectedSuggestions() async {
         isCleaning = true
+        lastRuns = []
+        let before = DiskInfo.startupVolume()?.reallyFree
         var total = CleanResult()
+        var emptied: CleanResult?
         var removed = Set<String>()
         for s in suggestions where s.safeness != .info {
             let chosen = s.items.filter { selectedItems.contains($0.path) }
@@ -301,8 +352,7 @@ final class AppState: ObservableObject {
                 continue
             }
             if s.id == "trash" {
-                let r = Cleaner.emptyTrash()
-                merge(&total, r)
+                emptied = Cleaner.emptyTrash()
                 continue
             }
             var sizes: [String: Int64] = [:]
@@ -311,12 +361,20 @@ final class AppState: ObservableObject {
             merge(&total, r)
             removed.formUnion(chosen.map(\.path))
         }
+        recordRun(.cleanup, "Cleanup", total, freeBefore: before)
+        if let emptied {
+            recordRun(.emptiedTrash, "Emptied the Trash", emptied, freeBefore: before)
+            merge(&total, emptied)
+        }
         isCleaning = false
         afterClean(total, removed: removed)
     }
 
     func emptyTrash() {
+        lastRuns = []
+        let before = DiskInfo.startupVolume()?.reallyFree
         let r = Cleaner.emptyTrash()
+        recordRun(.emptiedTrash, "Emptied the Trash", r, freeBefore: before)
         afterClean(r, removed: [])
     }
 
@@ -325,6 +383,7 @@ final class AppState: ObservableObject {
         a.removedCount += b.removedCount
         a.failures += b.failures
         a.skipped += b.skipped
+        a.removedItems += b.removedItems
     }
 
     private func afterClean(_ result: CleanResult, removed: Set<String>) {

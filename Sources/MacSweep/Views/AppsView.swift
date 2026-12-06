@@ -113,7 +113,7 @@ struct UninstallSheet: View {
                     leftovers.forEach { sizes[$0.path] = $0.size }
                     let paths = Array(chosen)
                     dismiss()
-                    Task { await state.trash(paths, sizes: sizes) }
+                    Task { await state.trash(paths, sizes: sizes, title: "Uninstalled \(app.name)", kind: .uninstalled) }
                 }
                 .buttonStyle(.borderedProminent).disabled(chosen.isEmpty || loading)
             }

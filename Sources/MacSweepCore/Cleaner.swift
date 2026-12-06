@@ -66,6 +66,7 @@ public struct CleanResult: Sendable {
     public var removedCount = 0
     public var failures: [(path: String, reason: String)] = []
     public var skipped: [String] = []
+    public var removedItems: [SavingsRun.Item] = []
     public init() {}
 }
 
@@ -80,6 +81,7 @@ public enum Cleaner {
             let size = sizes[path] ?? DiskScanner.size(of: path).bytes
             do {
                 try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+                result.removedItems.append(.init(path: path, size: size))
                 result.removedBytes += size
                 result.removedCount += 1
                 Log.record("Trashed \(path) (\(Fmt.bytes(size)))")
@@ -102,6 +104,7 @@ public enum Cleaner {
             for u in needsFinder {
                 if r.trashed[u] != nil {
                     let size = sizes[u.path] ?? 0
+                    result.removedItems.append(.init(path: u.path, size: size))
                     result.removedBytes += size
                     result.removedCount += 1
                     Log.record("Trashed \(u.path) with permission (\(Fmt.bytes(size)))")
@@ -133,6 +136,7 @@ public enum Cleaner {
             let size = DiskScanner.size(of: p).bytes
             do {
                 try FileManager.default.removeItem(atPath: p)
+                result.removedItems.append(.init(path: p, size: size))
                 result.removedBytes += size
                 result.removedCount += 1
             } catch {

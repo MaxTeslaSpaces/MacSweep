@@ -117,7 +117,7 @@ struct LargeFilesView: View {
                     Button("Move to Trash") {
                         var sizes: [String: Int64] = [:]
                         chosen.forEach { sizes[$0.path] = $0.size }
-                        Task { await state.trash(chosen.map(\.path), sizes: sizes); selection = [] }
+                        Task { await state.trash(chosen.map(\.path), sizes: sizes, title: "Removed large files"); selection = [] }
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: { Text("This frees \(Fmt.bytes(chosen.reduce(0) { $0 + $1.size })) once the Trash is emptied.") }

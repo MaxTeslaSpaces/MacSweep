@@ -12,6 +12,7 @@ struct OverviewView: View {
                              help: "Start here. Scan your Mac, then MacSweep shows what is using space and suggests what can be safely removed. Nothing is ever removed until you click a Clean or Move to Trash button, and everything goes to the Trash first so you can undo.")
                 VStack(alignment: .leading, spacing: 18) {
                     DiskCard()
+                    if !state.savingsRuns.isEmpty { SavingsCard() }
                     if state.isScanning {
                         ScanProgressView().frame(maxWidth: .infinity).card()
                     } else if state.root == nil {
@@ -238,5 +239,25 @@ struct CategoryTile: View {
         }
         .buttonStyle(.plain)
         .help(explanation)
+    }
+}
+
+
+struct SavingsCard: View {
+    @EnvironmentObject var state: AppState
+    var body: some View {
+        let all = state.savingsTotals
+        let session = state.sessionTotals
+        HStack(spacing: 18) {
+            Image(systemName: "checkmark.seal.fill").font(.system(size: 34)).foregroundStyle(.green)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("You have freed \(Fmt.bytes(all.freed)) with MacSweep").font(.title3.weight(.semibold))
+                Text("This session: \(Fmt.bytes(session.freed)) freed, \(Fmt.bytes(session.inTrash)) waiting in the Trash.")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("See History") { state.screen = .history }
+        }
+        .card()
     }
 }

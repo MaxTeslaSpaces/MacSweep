@@ -1,5 +1,10 @@
 # What's new in MacSweep
 
+## 0.3.0
+* See how much every cleanup saved. After each run, the result window shows This run: how much, which items, and whether the space is already freed or still waiting in the Trash.
+* New History screen: total space freed, what is waiting in the Trash (with an Empty Trash button), what you cleaned this month, and every run by day with the files it removed.
+* The Overview shows how much you have freed with MacSweep so far.
+
 ## 0.2.1
 * Large Files layout tidied.
 * More developer folders explained (.NET, Bun, Deno, Python versions, LM Studio).
