@@ -1,0 +1,348 @@
+import Foundation
+import AppKit
+
+public enum Safeness: String, Sendable {
+    case safe = "Safe to remove"
+    case review = "Review first"
+    case info = "Tip"
+}
+
+public struct CleanupItem: Identifiable, Hashable, Sendable {
+    public var id: String { path }
+    public let path: String
+    public let title: String
+    public let detail: String?
+    public let size: Int64
+    public let date: Date?
+
+    public init(path: String, title: String? = nil, detail: String? = nil, size: Int64, date: Date? = nil) {
+        self.path = path
+        self.title = title ?? (path as NSString).lastPathComponent
+        self.detail = detail
+        self.size = size
+        self.date = date
+    }
+}
+
+public struct Suggestion: Identifiable, Sendable {
+    public enum Category: String, Sendable, CaseIterable {
+        case system = "System junk"
+        case creative = "Video and creative apps"
+        case developer = "Developer files"
+        case files = "Your files"
+        case apps = "Apps"
+        case tips = "Tips"
+    }
+
+    public let id: String
+    public let title: String
+    public let explanation: String
+    public let category: Category
+    public let safeness: Safeness
+    public let icon: String          // SF Symbol name
+    public var items: [CleanupItem]
+    /// If set, the app should not be running while this is cleaned.
+    public var requiresQuitBundleIDs: [String] = []
+
+    public var total: Int64 { items.reduce(0) { $0 + $1.size } }
+}
+
+/// Builds the list of cleanup suggestions. Each rule only looks at well known places
+/// where macOS and apps keep data they can rebuild, plus the results of the full scan.
+public enum SuggestionEngine {
+    static var home: String { NSHomeDirectory() }
+
+    public static func build(scan: FileNode?, minimumItemSize: Int64 = 1_000_000) -> [Suggestion] {
+        var out: [Suggestion] = []
+        func add(_ s: Suggestion?) {
+            guard var s else { return }
+            s.items = s.items.filter { $0.size >= minimumItemSize || s.safeness == .info }.sorted { $0.size > $1.size }
+            if !s.items.isEmpty { out.append(s) }
+        }
+
+        add(folderContents("caches", "App caches", home + "/Library/Caches",
+                           "Temporary files apps keep to load faster. Apps rebuild them automatically when needed.",
+                           .system, .safe, "internaldrive", skip: ["com.apple.HomeKit", "CloudKit", "com.apple.ap.adprivacyd", "MacSweep"]))
+        add(folderContents("logs", "Log files", home + "/Library/Logs",
+                           "Diagnostic records written by apps and macOS. Only useful when troubleshooting.",
+                           .system, .safe, "doc.text.magnifyingglass", skip: ["MacSweep.log"]))
+        add(trash())
+        add(mailDownloads())
+        add(iosBackups())
+        add(installers())
+        add(oldDownloads())
+        add(contentsOfExisting("xcode-derived", "Xcode build data", [home + "/Library/Developer/Xcode/DerivedData"],
+                               "Build products Xcode recreates the next time you build a project.", .developer, .safe, "hammer"))
+        add(contentsOfExisting("xcode-support", "Old device support files",
+                               ["iOS", "watchOS", "tvOS", "visionOS", "macOS"].map { home + "/Library/Developer/Xcode/\($0) DeviceSupport" },
+                               "Debug symbols Xcode copies from every iPhone or iPad you plugged in. They download again if needed.",
+                               .developer, .safe, "iphone"))
+        add(contentsOfExisting("xcode-archives", "Xcode archives", [home + "/Library/Developer/Xcode/Archives"],
+                               "Builds of apps you exported. Keep the ones you may need to resubmit.", .developer, .review, "archivebox"))
+        add(contentsOfExisting("simulators", "Simulator caches", [home + "/Library/Developer/CoreSimulator/Caches"],
+                               "Cached data for the iPhone simulator. Rebuilt automatically.", .developer, .safe, "ipad"))
+        add(devCaches())
+        if let scan { add(nodeModules(scan)) }
+        add(adobeCaches())
+        if let scan {
+            add(finalCut(scan))
+            add(resolveCache(scan))
+            add(largeOld(scan))
+        }
+        add(unusedApps())
+        out.append(contentsOf: tips())
+        return out
+    }
+
+    // MARK: rules
+
+    static func folderContents(_ id: String, _ title: String, _ folder: String, _ why: String,
+                               _ cat: Suggestion.Category, _ safe: Safeness, _ icon: String, skip: Set<String> = []) -> Suggestion? {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return nil }
+        let items: [CleanupItem] = names.filter { !skip.contains($0) && $0 != ".DS_Store" }.map { n in
+            let p = folder + "/" + n
+            return CleanupItem(path: p, title: friendlyName(n), size: DiskScanner.size(of: p).bytes)
+        }
+        return Suggestion(id: id, title: title, explanation: why, category: cat, safeness: safe, icon: icon, items: items)
+    }
+
+    static func contentsOfExisting(_ id: String, _ title: String, _ folders: [String], _ why: String,
+                                   _ cat: Suggestion.Category, _ safe: Safeness, _ icon: String) -> Suggestion? {
+        var items: [CleanupItem] = []
+        for f in folders {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: f) else { continue }
+            for n in names where n != ".DS_Store" {
+                let p = f + "/" + n
+                let attrs = try? FileManager.default.attributesOfItem(atPath: p)
+                items.append(CleanupItem(path: p, detail: Fmt.path(f), size: DiskScanner.size(of: p).bytes,
+                                         date: attrs?[.modificationDate] as? Date))
+            }
+        }
+        return Suggestion(id: id, title: title, explanation: why, category: cat, safeness: safe, icon: icon, items: items)
+    }
+
+    static func trash() -> Suggestion? {
+        let size = Cleaner.trashSize()
+        guard size > 0 else { return nil }
+        return Suggestion(id: "trash", title: "Trash", explanation: "Files you already deleted. Emptying the Trash removes them for good.",
+                          category: .system, safeness: .review, icon: "trash",
+                          items: [CleanupItem(path: Cleaner.trashPath, title: "Everything in the Trash", size: size)])
+    }
+
+    static func mailDownloads() -> Suggestion? {
+        let folders = [home + "/Library/Containers/com.apple.mail/Data/Library/Mail Downloads",
+                       home + "/Library/Mail Downloads"]
+        return contentsOfExisting("mail", "Mail attachment copies", folders,
+                                  "Copies of attachments you opened from Mail. The originals stay in your emails.",
+                                  .system, .safe, "envelope")
+    }
+
+    static func iosBackups() -> Suggestion? {
+        let folder = home + "/Library/Application Support/MobileSync/Backup"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return nil }
+        let items: [CleanupItem] = names.compactMap { n in
+            let p = folder + "/" + n
+            guard let info = NSDictionary(contentsOfFile: p + "/Info.plist") else {
+                return CleanupItem(path: p, title: "Backup \(n.prefix(8))", size: DiskScanner.size(of: p).bytes)
+            }
+            let device = info["Device Name"] as? String ?? info["Display Name"] as? String ?? "Device"
+            let product = info["Product Type"] as? String ?? ""
+            let date = info["Last Backup Date"] as? Date
+            return CleanupItem(path: p, title: "\(device) backup", detail: product, size: DiskScanner.size(of: p).bytes, date: date)
+        }
+        return Suggestion(id: "ios-backups", title: "iPhone and iPad backups",
+                          explanation: "Full backups of your devices made by Finder. Remove backups of old devices, or old ones if you use iCloud Backup.",
+                          category: .files, safeness: .review, icon: "iphone.gen3", items: items)
+    }
+
+    static let installerExtensions: Set<String> = ["dmg", "pkg", "mpkg", "iso", "xip"]
+
+    static func installers() -> Suggestion? {
+        let folder = home + "/Downloads"
+        guard let e = FileManager.default.enumerator(at: URL(fileURLWithPath: folder),
+                                                     includingPropertiesForKeys: [.contentModificationDateKey],
+                                                     options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return nil }
+        var items: [CleanupItem] = []
+        for case let u as URL in e where installerExtensions.contains(u.pathExtension.lowercased()) {
+            let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            items.append(CleanupItem(path: u.path, detail: Fmt.path(u.deletingLastPathComponent().path),
+                                     size: DiskScanner.size(of: u.path).bytes, date: d))
+        }
+        return Suggestion(id: "installers", title: "App installers",
+                          explanation: "Disk images and installer packages in Downloads. Once an app is installed you no longer need its installer.",
+                          category: .files, safeness: .safe, icon: "shippingbox", items: items)
+    }
+
+    static func oldDownloads() -> Suggestion? {
+        let folder = home + "/Downloads"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return nil }
+        let cutoff = Date().addingTimeInterval(-90 * 86400)
+        var items: [CleanupItem] = []
+        for n in names where !n.hasPrefix(".") {
+            let p = folder + "/" + n
+            if installerExtensions.contains((n as NSString).pathExtension.lowercased()) { continue }
+            let used = lastUsed(p)
+            guard let used, used < cutoff else { continue }
+            items.append(CleanupItem(path: p, size: DiskScanner.size(of: p).bytes, date: used))
+        }
+        return Suggestion(id: "old-downloads", title: "Old downloads",
+                          explanation: "Things in Downloads you have not opened for more than 3 months.",
+                          category: .files, safeness: .review, icon: "arrow.down.circle", items: items)
+    }
+
+    static func devCaches() -> Suggestion? {
+        let candidates: [(String, String)] = [
+            (home + "/.npm/_cacache", "npm package cache"),
+            (home + "/.yarn/cache", "Yarn cache"),
+            (home + "/Library/pnpm/store", "pnpm store"),
+            (home + "/.gradle/caches", "Gradle cache"),
+            (home + "/.m2/repository", "Maven repository"),
+            (home + "/.cache/pip", "pip cache"),
+            (home + "/.cache/huggingface", "Hugging Face models"),
+            (home + "/.cargo/registry", "Rust crate cache"),
+            (home + "/go/pkg/mod", "Go module cache"),
+            (home + "/.cocoapods/repos", "CocoaPods specs"),
+            (home + "/Library/Containers/com.docker.docker/Data/vms", "Docker disk image"),
+            (home + "/.ollama/models", "Ollama models"),
+        ]
+        var items: [CleanupItem] = []
+        for (p, title) in candidates where FileManager.default.fileExists(atPath: p) {
+            items.append(CleanupItem(path: p, title: title, detail: Fmt.path(p), size: DiskScanner.size(of: p).bytes))
+        }
+        return Suggestion(id: "dev-caches", title: "Developer tool caches",
+                          explanation: "Downloaded packages and models kept by developer tools. They download again when needed, which can take time. For Docker, prefer cleaning inside Docker.",
+                          category: .developer, safeness: .review, icon: "terminal", items: items)
+    }
+
+    static func nodeModules(_ scan: FileNode) -> Suggestion? {
+        let cutoff = Date().addingTimeInterval(-60 * 86400)
+        let found = scan.directories(named: ["node_modules"]).filter { n in
+            // only the outer node_modules of a project, untouched for 60 days
+            !(n.parent?.path.contains("/node_modules/") ?? false) && (n.modified ?? .distantPast) < cutoff
+        }
+        let items = found.map { n in
+            CleanupItem(path: n.path, title: (n.parent?.name ?? "") + " / node_modules",
+                        detail: Fmt.path(n.parent?.path ?? ""), size: n.size, date: n.modified)
+        }
+        return Suggestion(id: "node-modules", title: "Old project dependencies",
+                          explanation: "node_modules folders in projects you have not touched for 2 months. Run npm install to get them back.",
+                          category: .developer, safeness: .review, icon: "shippingbox.circle", items: items)
+    }
+
+    static func adobeCaches() -> Suggestion? {
+        let folders = [home + "/Library/Application Support/Adobe/Common/Media Cache Files",
+                       home + "/Library/Application Support/Adobe/Common/Media Cache",
+                       home + "/Library/Application Support/Adobe/Common/Peak Files",
+                       home + "/Library/Application Support/Adobe/Common/Team Projects Cache"]
+        var s = contentsOfExisting("adobe", "Premiere and After Effects media cache", folders,
+                                   "Audio and video preview files Adobe apps rebuild automatically when you open a project.",
+                                   .creative, .safe, "film")
+        s?.requiresQuitBundleIDs = ["com.adobe.PremierePro", "com.adobe.AfterEffects", "com.adobe.Audition", "com.adobe.mediaencoder"]
+        return s
+    }
+
+    static func finalCut(_ scan: FileNode) -> Suggestion? {
+        var items: [CleanupItem] = []
+        for lib in scan.packages(withExtension: "fcpbundle") {
+            guard let events = try? FileManager.default.contentsOfDirectory(atPath: lib.path) else { continue }
+            for ev in events {
+                let ep = lib.path + "/" + ev
+                for sub in ["Render Files", "Transcoded Media", "Analysis Files"] {
+                    let p = ep + "/" + sub
+                    guard FileManager.default.fileExists(atPath: p) else { continue }
+                    let sz = DiskScanner.size(of: p).bytes
+                    let note = sub == "Render Files" ? "Rebuilt automatically" : "Optimized and proxy media, can be rebuilt from the originals"
+                    items.append(CleanupItem(path: p, title: "\(lib.name.replacingOccurrences(of: ".fcpbundle", with: "")) / \(ev): \(sub)",
+                                             detail: note, size: sz))
+                }
+            }
+        }
+        var s = Suggestion(id: "fcp", title: "Final Cut Pro render files",
+                           explanation: "Render, optimized and proxy media inside your Final Cut libraries. Final Cut can regenerate all of it. Final Cut must be closed while cleaning.",
+                           category: .creative, safeness: .review, icon: "video", items: items)
+        s.requiresQuitBundleIDs = ["com.apple.FinalCut", "com.apple.FinalCutTrial"]
+        return s
+    }
+
+    static func resolveCache(_ scan: FileNode) -> Suggestion? {
+        let found = scan.directories(named: ["CacheClip", "OptimizedMedia", "ProxyMedia"])
+        let items = found.filter { $0.size > 0 }.map {
+            CleanupItem(path: $0.path, title: "DaVinci Resolve \($0.name)", detail: Fmt.path($0.parent?.path ?? ""), size: $0.size, date: $0.modified)
+        }
+        var s = Suggestion(id: "resolve", title: "DaVinci Resolve cache",
+                           explanation: "Render cache and optimized media Resolve can regenerate. Resolve must be closed while cleaning.",
+                           category: .creative, safeness: .review, icon: "film.stack", items: items)
+        s.requiresQuitBundleIDs = ["com.blackmagic-design.DaVinciResolve", "com.blackmagic-design.DaVinciResolveLite"]
+        return s
+    }
+
+    static func largeOld(_ scan: FileNode) -> Suggestion? {
+        let cutoff = Date().addingTimeInterval(-180 * 86400)
+        let home = Self.home
+        let big = scan.allFiles(minSize: 500_000_000).filter {
+            $0.path.hasPrefix(home + "/") && !$0.path.hasPrefix(home + "/Library/") && !$0.path.hasPrefix(home + "/.")
+        }
+        var items: [CleanupItem] = []
+        for f in big {
+            let used = lastUsed(f.path) ?? f.modified
+            guard let used, used < cutoff else { continue }
+            items.append(CleanupItem(path: f.path, detail: Fmt.path((f.path as NSString).deletingLastPathComponent), size: f.size, date: used))
+        }
+        return Suggestion(id: "large-old", title: "Large files you have not opened in 6 months",
+                          explanation: "Big files (over 500 MB) like old video exports and raw footage. Consider moving them to an external drive.",
+                          category: .files, safeness: .review, icon: "doc.richtext", items: items)
+    }
+
+    static func unusedApps() -> Suggestion? {
+        let cutoff = Date().addingTimeInterval(-180 * 86400)
+        let apps = AppInventory.installedApps().filter { !$0.isApple && ($0.lastUsed ?? .distantPast) < cutoff }
+        let items = apps.map { CleanupItem(path: $0.path, title: $0.name, detail: $0.lastUsed == nil ? "Never opened" : nil, size: $0.size, date: $0.lastUsed) }
+        return Suggestion(id: "unused-apps", title: "Apps you have not used in 6 months",
+                          explanation: "Removing an app here moves only the app itself. Use the Apps screen to also remove its leftover files.",
+                          category: .apps, safeness: .review, icon: "app.dashed", items: items)
+    }
+
+    static func tips() -> [Suggestion] {
+        var out: [Suggestion] = []
+        let photos = home + "/Pictures/Photos Library.photoslibrary"
+        if FileManager.default.fileExists(atPath: photos) {
+            let size = DiskScanner.size(of: photos).bytes
+            if size > 5_000_000_000 {
+                out.append(Suggestion(id: "tip-photos", title: "Photos library is \(Fmt.bytes(size))",
+                                      explanation: "Turn on Photos > Settings > iCloud > Optimize Mac Storage to keep full size originals in iCloud only.",
+                                      category: .tips, safeness: .info, icon: "photo.on.rectangle",
+                                      items: [CleanupItem(path: photos, title: "Photos Library", size: size)]))
+            }
+        }
+        let messages = home + "/Library/Messages/Attachments"
+        if FileManager.default.fileExists(atPath: messages) {
+            let size = DiskScanner.size(of: messages).bytes
+            if size > 2_000_000_000 {
+                out.append(Suggestion(id: "tip-messages", title: "Messages attachments use \(Fmt.bytes(size))",
+                                      explanation: "Open Messages > Settings > General and set Keep messages to 1 Year, or review large attachments in System Settings > General > Storage > Messages.",
+                                      category: .tips, safeness: .info, icon: "message",
+                                      items: [CleanupItem(path: messages, title: "Messages attachments", size: size)]))
+            }
+        }
+        return out
+    }
+
+    // MARK: helpers
+
+    /// When a file was last opened, from Spotlight. Falls back to the modification date.
+    public static func lastUsed(_ path: String) -> Date? {
+        if let item = MDItemCreate(kCFAllocatorDefault, path as CFString),
+           let d = MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date {
+            return d
+        }
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        return attrs?[.modificationDate] as? Date
+    }
+
+    static func friendlyName(_ bundleLike: String) -> String {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleLike) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleLike
+    }
+}

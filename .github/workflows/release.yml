@@ -1,0 +1,47 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit tests
+        run: swift test
+      - name: Load signing certificate
+        env:
+          CERT_P12: ${{ secrets.MACSWEEP_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACSWEEP_CERT_PASSWORD }}
+        run: |
+          KC="$RUNNER_TEMP/macsweep.keychain-db"
+          KCPW="$(uuidgen)"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+      - name: Build signed app
+        env:
+          SIGN_IDENTITY: "2FEE1CCCB033FE8583928D7613C0DED0E9FBE2B8"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}" BUILD_NUMBER="${{ github.run_number }}" scripts/build_app.sh
+          codesign -v -R='identifier "com.maxteslaspaces.macsweep" and certificate leaf = H"2fee1cccb033fe8583928d7613c0ded0e9fbe2b8"' build/MacSweep.app
+      - name: Release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "MacSweep $VERSION" > notes.md
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/MacSweep.zip --title "MacSweep ${GITHUB_REF_NAME#v}" --notes-file notes.md

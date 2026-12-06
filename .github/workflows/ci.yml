@@ -1,0 +1,42 @@
+name: Build and test
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: swift --version && sw_vers
+      - name: Unit tests
+        run: swift test 2>&1 | tail -60
+      - name: Build app
+        run: scripts/build_app.sh
+      - name: Screenshots of every screen
+        run: |
+          mkdir -p shots
+          # Some sample clutter so the screens have something to show
+          mkdir -p ~/Downloads ~/Desktop ~/Movies/Old
+          for i in 1 2 3; do mkfile -n 300m ~/Movies/Old/export_v$i.mov; done
+          cp ~/Movies/Old/export_v1.mov ~/Desktop/"export_v1 copy.mov"
+          mkfile -n 120m ~/Downloads/Installer.dmg
+          for n in "Screenshot 2024-05-01 at 10.00.00.png" "Invoice 2231.pdf" notes.txt budget.xlsx; do echo x > ~/Desktop/"$n"; done
+          for s in overview spacemap cleanup largefiles duplicates apps organize; do
+            build/MacSweep.app/Contents/MacOS/MacSweep --demo "$s" &
+            PID=$!
+            sleep 40
+            screencapture -x "shots/$s.png" || true
+            kill $PID || true
+            sleep 1
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MacSweep-build
+          path: |
+            build/MacSweep.zip
+            shots/

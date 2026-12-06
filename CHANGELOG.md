@@ -1,0 +1,12 @@
+# What's new in MacSweep
+
+## 0.1.0
+First version.
+* Scan your whole Mac or just your files, and see every folder on a clickable Space Map.
+* Cleanup suggestions with plain explanations: caches, logs, Trash, installers, old downloads, iPhone backups, Final Cut, Premiere and Resolve render files, Xcode and developer caches, apps you no longer use.
+* Large Files finder, sortable by size, kind and date.
+* Duplicate finder that compares real contents. Remove extra copies, or Merge them so they share space without deleting anything.
+* Apps screen with a full uninstaller that also removes leftover files.
+* Organize: tidy Desktop, Downloads or Documents into neat folders, with a preview and Undo.
+* Everything goes to the Trash first, and a history is kept in Help > Show Cleanup History.
+* Updates itself with one click.

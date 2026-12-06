@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>MacSweep</string>
+    <key>CFBundleDisplayName</key><string>MacSweep</string>
+    <key>CFBundleIdentifier</key><string>com.maxteslaspaces.macsweep</string>
+    <key>CFBundleExecutable</key><string>MacSweep</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+    <key>CFBundleVersion</key><string>__BUILD__</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHumanReadableCopyright</key><string>MacSweep</string>
+    <key>NSDesktopFolderUsageDescription</key><string>MacSweep measures your Desktop to show what uses space.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>MacSweep measures your Documents to show what uses space.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>MacSweep measures your Downloads to show what uses space.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>MacSweep can measure external drives you choose.</string>
+    <key>NSNetworkVolumesUsageDescription</key><string>MacSweep can measure network drives you choose.</string>
+</dict>
+</plist>
