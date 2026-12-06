@@ -70,7 +70,11 @@ struct HistoryView: View {
                 .padding(.horizontal, 28).padding(.bottom, 24)
             }
         }
-        .task(id: state.savingsRuns.count) { trashSize = await Task.detached { Cleaner.trashSize() }.value }
+        .task(id: state.savingsRuns.count) {
+            trashSize = await Task.detached { Cleaner.trashSize() }.value
+            // Trash emptied outside MacSweep (in Finder): count those runs as freed.
+            if SavingsLog.markWaitingAsFreedIfTrashEmpty(trashSize: trashSize) { state.savingsRuns = SavingsLog.all() }
+        }
         .confirmationDialog("Empty the Trash?", isPresented: $confirmEmpty) {
             Button("Empty Trash (\(Fmt.bytes(trashSize)))", role: .destructive) { state.emptyTrash() }
             Button("Cancel", role: .cancel) {}

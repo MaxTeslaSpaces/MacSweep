@@ -72,6 +72,19 @@ public enum SavingsLog {
         return run
     }
 
+    /// If the Trash is empty (for example emptied in Finder), everything waiting in it has been freed.
+    @discardableResult
+    public static func markWaitingAsFreedIfTrashEmpty(trashSize: Int64) -> Bool {
+        guard trashSize == 0 else { return false }
+        return lock.withLock {
+            var runs = load()
+            var changed = false
+            for i in runs.indices where !runs[i].isFreed { runs[i].freedDate = Date(); changed = true }
+            if changed { save(runs) }
+            return changed
+        }
+    }
+
     public static func clear() { lock.withLock { save([]) } }
 
     public struct Totals: Sendable {

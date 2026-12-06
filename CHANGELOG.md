@@ -1,5 +1,8 @@
 # What's new in MacSweep
 
+## 0.3.2
+* If you empty the Trash in Finder, History now notices and counts that space as freed.
+
 ## 0.3.1
 * History now includes cleanups you made with earlier versions (read once from MacSweep's cleanup record).
 * Large Files: the table now uses the full window.
