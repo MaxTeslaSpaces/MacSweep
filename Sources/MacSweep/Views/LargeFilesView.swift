@@ -81,6 +81,7 @@ struct LargeFilesView: View {
                     }
                     TableColumn("Size", value: \.size) { r in Text(Fmt.bytes(r.size)).monospacedDigit() }.width(90)
                     TableColumn("Kind", value: \.kindLabel) { r in Text(r.kindLabel).foregroundStyle(.secondary) }.width(110)
+                    TableColumn("What is it") { r in ExplanationLine(path: r.path, isDirectory: false, size: r.size) }.width(min: 200, ideal: 280)
                     TableColumn("Changed", value: \.modified, comparator: OptionalDateComparator()) { r in
                         Text(Fmt.relative(r.modified)).foregroundStyle(.secondary)
                     }.width(120)

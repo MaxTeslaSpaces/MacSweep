@@ -98,6 +98,9 @@ struct FolderList: View {
                             }
                         }
                         SizeBar(fraction: Double(c.size) / maxSize, color: c.kind == .smallFiles ? Palette.other : Palette.color(i))
+                        if c.kind != .smallFiles {
+                            ExplanationLine(path: c.path, isDirectory: c.kind != .file, size: c.size)
+                        }
                     }
                     Text(Fmt.bytes(c.size)).monospacedDigit().frame(width: 84, alignment: .trailing)
                     if c.kind == .directory && !c.children.isEmpty {

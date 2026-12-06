@@ -132,3 +132,19 @@ final class AppActivityTests: XCTestCase {
         XCTAssertNil(AppInventory.lastActivity(appPath: "/nonexistent/Fake.app", bundleID: "com.none.\(UUID().uuidString)", name: "None \(UUID().uuidString)"))
     }
 }
+
+final class ExplainerTests: XCTestCase {
+    func testExplanations() {
+        let h = NSHomeDirectory()
+        XCTAssertEqual(Explainer.explain(path: h + "/Library/Caches/com.example.gone", isDirectory: true).verdict, .safe)
+        XCTAssertTrue(Explainer.explain(path: h + "/Library/Caches/com.example.gone", isDirectory: true).summary.contains("no longer installed"))
+        XCTAssertEqual(Explainer.explain(path: h + "/Library/Mobile Documents/x", isDirectory: true).verdict, .keep)
+        XCTAssertEqual(Explainer.explain(path: h + "/.npm", isDirectory: true).verdict, .safe)
+        XCTAssertEqual(Explainer.explain(path: h + "/.cache/huggingface/hub", isDirectory: true).verdict, .careful)
+        XCTAssertEqual(Explainer.explain(path: h + "/Downloads/Zoom.pkg", isDirectory: false).verdict, .safe)
+        XCTAssertEqual(Explainer.explain(path: "/System/Library", isDirectory: true).verdict, .keep)
+        let safari = Explainer.explain(path: h + "/Library/Containers/com.apple.Safari", isDirectory: true)
+        XCTAssertEqual(safari.usedBy.first?.installed, true, "Safari should be found as installed: \(safari)")
+        XCTAssertEqual(AppCatalog.owner(of: "com.apple.Safari.SafeBrowsing")?.installed, true)
+    }
+}

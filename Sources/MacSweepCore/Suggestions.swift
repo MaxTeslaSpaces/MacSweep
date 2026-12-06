@@ -94,6 +94,7 @@ public enum SuggestionEngine {
             { [devCaches()] },
             { [adobeCaches()] },
             { [unusedApps()] },
+            { [leftovers()] },
             { tips().map { Optional($0) } },
         ]
         if let scan {
@@ -330,6 +331,28 @@ public enum SuggestionEngine {
         return Suggestion(id: "unused-apps", title: "Apps you have not used in 6 months",
                           explanation: "Removing an app here moves only the app itself. Use the Apps screen to also remove its leftover files.",
                           category: .apps, safeness: .review, icon: "app.dashed", items: items)
+    }
+
+    /// Data left behind by apps that are no longer installed, found by matching folder names to installed apps.
+    static func leftovers() -> Suggestion? {
+        let lib = home + "/Library"
+        let places = ["Application Support", "Caches", "Containers", "Saved Application State", "HTTPStorages", "WebKit", "Logs"]
+        var items: [CleanupItem] = []
+        for place in places {
+            let folder = lib + "/" + place
+            for n in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+                let lower = n.lowercased()
+                if lower.hasPrefix("com.apple.") || lower.hasPrefix("group.") || lower.hasPrefix("systemgroup.") { continue }
+                var id = n
+                for ext in [".savedState", ".binarycookies"] where id.hasSuffix(ext) { id = String(id.dropLast(ext.count)) }
+                guard AppCatalog.looksLikeBundleID(id), let owner = AppCatalog.owner(of: id), !owner.installed else { continue }
+                let p = folder + "/" + n
+                items.append(CleanupItem(path: p, title: "\(owner.name) (\(place))", detail: n, size: measure(p)))
+            }
+        }
+        return Suggestion(id: "leftovers", title: "Leftovers from apps you deleted",
+                          explanation: "Settings, caches and data from apps that are no longer on this Mac. Keep an item only if you plan to reinstall that app and want its old settings back.",
+                          category: .apps, safeness: .review, icon: "shippingbox.and.arrow.backward", items: items)
     }
 
     static func tips() -> [Suggestion] {

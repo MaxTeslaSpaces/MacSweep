@@ -153,6 +153,10 @@ struct ItemRow: View {
     @EnvironmentObject var state: AppState
     let item: CleanupItem
     var selectable = true
+    var isDir: Bool {
+        var d: ObjCBool = false
+        return FileManager.default.fileExists(atPath: item.path, isDirectory: &d) && d.boolValue
+    }
     var body: some View {
         HStack(spacing: 10) {
             if selectable {
@@ -166,6 +170,7 @@ struct ItemRow: View {
                 if let d = item.detail {
                     Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).help(d)
                 }
+                ExplanationLine(path: item.path, isDirectory: isDir, size: item.size)
             }
             Spacer()
             if let date = item.date {

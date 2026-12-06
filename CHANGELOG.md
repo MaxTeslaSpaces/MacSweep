@@ -1,5 +1,10 @@
 # What's new in MacSweep
 
+## 0.2.0
+* Every item now explains itself. Next to each folder and file you see a label (Safe to delete, Delete with care, Keep) and a one line description. Click the (i) button for the full story: what it is, which app uses it (and whether that app is open, installed or gone), what happens if you delete it, and our advice.
+* Ask Claude: for anything MacSweep does not recognize, one click asks Claude through your Claude Code subscription. Only names are sent, never file contents. Answers are remembered.
+* New suggestion: Leftovers from apps you deleted.
+
 ## 0.1.2
 * Apps you use are no longer listed as unused: MacSweep now also checks each app's own settings and cache activity, skips apps that are open or recently installed, and never guesses when it cannot tell.
 * Developer and AI caches (npm, Hugging Face and others) now explain in plain words what they are and what happens if you remove them.

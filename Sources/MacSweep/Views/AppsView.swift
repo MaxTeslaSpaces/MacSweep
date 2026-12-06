@@ -133,7 +133,10 @@ struct UninstallSheet: View {
             Toggle("", isOn: Binding(get: { chosen.contains(path) }, set: { if $0 { chosen.insert(path) } else { chosen.remove(path) } }))
                 .toggleStyle(.checkbox).labelsHidden()
             FileIcon(path: path, size: 16)
-            Text(title).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).lineLimit(1).truncationMode(.middle)
+                ExplanationLine(path: path, isDirectory: true, size: size)
+            }
             Spacer()
             Text(Fmt.bytes(size)).monospacedDigit().foregroundStyle(.secondary)
         }
