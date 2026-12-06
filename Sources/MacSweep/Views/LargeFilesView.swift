@@ -18,6 +18,7 @@ struct LargeFilesView: View {
     @State private var selection = Set<String>()
     @State private var sortOrder = [KeyPathComparator(\LargeFileRow.size, order: .reverse)]
     @State private var confirm = false
+    @State private var includeAppData = false
 
     static let kinds = ["All", "Videos", "Images", "Audio", "Archives", "Disk images", "Apps and packages", "Other"]
 
@@ -39,6 +40,7 @@ struct LargeFilesView: View {
         let min = Int64(minSizeMB * 1_000_000)
         return root.allFiles(minSize: min).compactMap { f in
             let p = Safety.normalized(f.path)
+            if !includeAppData && !Safety.isUserContent(p) { return nil }
             let k = kind(of: f.name, isPackage: f.kind == .package)
             if kindFilter != "All" && k != kindFilter { return nil }
             return LargeFileRow(id: p, path: p, name: f.name, folder: Fmt.path((p as NSString).deletingLastPathComponent),
@@ -66,6 +68,8 @@ struct LargeFilesView: View {
                             .help("Only show files bigger than this")
                         Text(Fmt.bytes(Int64(minSizeMB * 1_000_000))).monospacedDigit().frame(width: 70, alignment: .leading)
                     }
+                    Toggle("Include app and system files", isOn: $includeAppData).toggleStyle(.checkbox)
+                        .help("Off: only your own files (documents, videos, downloads). On: also files inside apps' data folders and hidden folders, for advanced users.")
                     Spacer()
                     Text("\(list.count) files · \(Fmt.bytes(list.reduce(0) { $0 + $1.size }))").foregroundStyle(.secondary)
                 }

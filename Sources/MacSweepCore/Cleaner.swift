@@ -34,6 +34,20 @@ public enum Safety {
         return p
     }
 
+    /// True for the user's own files (documents, media, downloads), false for app data, hidden folders and system files.
+    public static func isUserContent(_ rawPath: String) -> Bool {
+        let p = normalized(rawPath)
+        let h = home
+        if p.hasPrefix(h + "/") {
+            let rest = p.dropFirst(h.count + 1)
+            if rest.hasPrefix("Library/") { return false }
+            return !rest.split(separator: "/").contains { $0.hasPrefix(".") }
+        }
+        if p.hasPrefix("/Users/Shared/") { return true }
+        if p.hasPrefix("/Volumes/") { return !p.split(separator: "/").contains { $0.hasPrefix(".") } }
+        return false
+    }
+
     public static func canRemove(_ rawPath: String) -> Bool {
         let p = normalized(rawPath)
         if p.isEmpty || protectedFolders.contains(p) { return false }

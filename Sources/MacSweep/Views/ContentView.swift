@@ -75,7 +75,7 @@ struct AccessBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Give MacSweep Full Disk Access").font(.headline)
                 Text("Without it macOS hides Mail, Messages, Safari and other folders, and asks you about every folder. Click Open Settings, turn on MacSweep, then click Restart.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(.secondary).lineLimit(3)
             }
             Spacer()
             Button("Open Settings") { Permissions.openFullDiskAccessSettings() }

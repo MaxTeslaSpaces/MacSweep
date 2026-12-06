@@ -100,3 +100,21 @@ final class CoreTests: XCTestCase {
         XCTAssertNotEqual(ia, DuplicateFinder.cloneID(of: dir + "/a/b/big1 copy.mov"))
     }
 }
+
+final class LookupTests: XCTestCase {
+    func testFindAndUserContent() throws {
+        let dir = NSTemporaryDirectory() + "macsweep-find-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir + "/x/y", withIntermediateDirectories: true)
+        try Data(count: 2_000_000).write(to: URL(fileURLWithPath: dir + "/x/y/f.bin"))
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let root = DiskScanner.scan(root: dir, progress: ScanProgress())
+        XCTAssertEqual(root.find(dir + "/x/y")?.name, "y")
+        XCTAssertEqual(root.find(dir + "/x/y/f.bin")?.name, "f.bin")
+        XCTAssertNil(root.find(dir + "/nope"))
+        let h = NSHomeDirectory()
+        XCTAssertTrue(Safety.isUserContent(h + "/Movies/a.mov"))
+        XCTAssertFalse(Safety.isUserContent(h + "/Library/Caches/a"))
+        XCTAssertFalse(Safety.isUserContent(h + "/.npm/a"))
+        XCTAssertTrue(Safety.isUserContent("/System/Volumes/Data" + h + "/Desktop/a.png"))
+    }
+}

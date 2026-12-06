@@ -10,9 +10,10 @@ struct MacSweepApp: App {
         WindowGroup("MacSweep") {
             ContentView()
                 .environmentObject(state)
-                .frame(minWidth: 980, minHeight: 640)
+                .frame(minWidth: 900, idealWidth: 1200, minHeight: 560, idealHeight: 800)
                 .onAppear { state.checkForUpdates(userInitiated: false) }
         }
+        .defaultSize(width: 1200, height: 800)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(after: .appInfo) {

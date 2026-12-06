@@ -37,7 +37,7 @@ struct ScreenHeader<Trailing: View>: View {
                     Text(title).font(.largeTitle.weight(.bold))
                     if let help { InfoButton(title: title, text: help) }
                 }
-                Text(subtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             trailing()
@@ -45,6 +45,7 @@ struct ScreenHeader<Trailing: View>: View {
         .padding(.horizontal, 28)
         .padding(.top, 22)
         .padding(.bottom, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

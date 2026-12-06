@@ -140,7 +140,8 @@ struct ResultsCards: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 14)], spacing: 14) {
                 ForEach(cats, id: \.self) { cat in
                     let total = state.suggestions.filter { $0.category == cat }.reduce(Int64(0)) { $0 + $1.total }
-                    CategoryTile(title: cat.rawValue, icon: icon(cat), value: total, explanation: explain(cat)) {
+                    CategoryTile(title: cat.rawValue, icon: icon(cat), value: total, explanation: explain(cat),
+                                 emptyText: state.isBuildingSuggestions ? "Checking…" : "Nothing to clean") {
                         state.screen = .suggestions
                     }
                 }

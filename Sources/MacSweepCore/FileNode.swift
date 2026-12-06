@@ -80,6 +80,21 @@ public final class FileNode: Identifiable, Hashable, @unchecked Sendable {
         parent = nil
     }
 
+    /// Find the node for a path inside this tree (accepts paths with or without the /System/Volumes/Data prefix).
+    public func find(_ rawPath: String) -> FileNode? {
+        for candidate in [rawPath, "/System/Volumes/Data" + rawPath] {
+            guard candidate == path || candidate.hasPrefix(path == "/" ? "/" : path + "/") else { continue }
+            let rest = candidate.dropFirst(path.count).split(separator: "/")
+            var node: FileNode? = self
+            for part in rest {
+                node = node?.children.first { $0.kind != .smallFiles && $0.name == part }
+                if node == nil { break }
+            }
+            if let node { return node }
+        }
+        return nil
+    }
+
     public func renameForDisplay(_ n: String) { name = n }
 
     func sortChildren() {

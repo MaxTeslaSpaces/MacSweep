@@ -52,7 +52,19 @@ public struct Suggestion: Identifiable, Sendable {
 public enum SuggestionEngine {
     static var home: String { NSHomeDirectory() }
 
+    /// The latest scan, used to look up folder sizes instead of measuring them again.
+    static var tree: FileNode?
+    static let treeLock = NSLock()
+
+    static func measure(_ path: String) -> Int64 {
+        if let n = tree?.find(path), n.kind != .file || n.size > 0 { return n.size }
+        return DiskScanner.size(of: path).bytes
+    }
+
     public static func build(scan: FileNode?, minimumItemSize: Int64 = 1_000_000) -> [Suggestion] {
+        treeLock.lock(); defer { treeLock.unlock() }
+        tree = scan
+        defer { tree = nil }
         var out: [Suggestion] = []
         func add(_ s: Suggestion?) {
             guard var s else { return }
@@ -101,7 +113,7 @@ public enum SuggestionEngine {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { return nil }
         let items: [CleanupItem] = names.filter { !skip.contains($0) && $0 != ".DS_Store" }.map { n in
             let p = folder + "/" + n
-            return CleanupItem(path: p, title: friendlyName(n), size: DiskScanner.size(of: p).bytes)
+            return CleanupItem(path: p, title: friendlyName(n), size: measure(p))
         }
         return Suggestion(id: id, title: title, explanation: why, category: cat, safeness: safe, icon: icon, items: items)
     }
@@ -114,7 +126,7 @@ public enum SuggestionEngine {
             for n in names where n != ".DS_Store" {
                 let p = f + "/" + n
                 let attrs = try? FileManager.default.attributesOfItem(atPath: p)
-                items.append(CleanupItem(path: p, detail: Fmt.path(f), size: DiskScanner.size(of: p).bytes,
+                items.append(CleanupItem(path: p, detail: Fmt.path(f), size: measure(p),
                                          date: attrs?[.modificationDate] as? Date))
             }
         }
@@ -143,12 +155,12 @@ public enum SuggestionEngine {
         let items: [CleanupItem] = names.compactMap { n in
             let p = folder + "/" + n
             guard let info = NSDictionary(contentsOfFile: p + "/Info.plist") else {
-                return CleanupItem(path: p, title: "Backup \(n.prefix(8))", size: DiskScanner.size(of: p).bytes)
+                return CleanupItem(path: p, title: "Backup \(n.prefix(8))", size: measure(p))
             }
             let device = info["Device Name"] as? String ?? info["Display Name"] as? String ?? "Device"
             let product = info["Product Type"] as? String ?? ""
             let date = info["Last Backup Date"] as? Date
-            return CleanupItem(path: p, title: "\(device) backup", detail: product, size: DiskScanner.size(of: p).bytes, date: date)
+            return CleanupItem(path: p, title: "\(device) backup", detail: product, size: measure(p), date: date)
         }
         return Suggestion(id: "ios-backups", title: "iPhone and iPad backups",
                           explanation: "Full backups of your devices made by Finder. Remove backups of old devices, or old ones if you use iCloud Backup.",
@@ -166,7 +178,7 @@ public enum SuggestionEngine {
         for case let u as URL in e where installerExtensions.contains(u.pathExtension.lowercased()) {
             let d = try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             items.append(CleanupItem(path: u.path, detail: Fmt.path(u.deletingLastPathComponent().path),
-                                     size: DiskScanner.size(of: u.path).bytes, date: d))
+                                     size: measure(u.path), date: d))
         }
         return Suggestion(id: "installers", title: "App installers",
                           explanation: "Disk images and installer packages in Downloads. Once an app is installed you no longer need its installer.",
@@ -183,7 +195,7 @@ public enum SuggestionEngine {
             if installerExtensions.contains((n as NSString).pathExtension.lowercased()) { continue }
             let used = lastUsed(p)
             guard let used, used < cutoff else { continue }
-            items.append(CleanupItem(path: p, size: DiskScanner.size(of: p).bytes, date: used))
+            items.append(CleanupItem(path: p, size: measure(p), date: used))
         }
         return Suggestion(id: "old-downloads", title: "Old downloads",
                           explanation: "Things in Downloads you have not opened for more than 3 months.",
@@ -207,7 +219,7 @@ public enum SuggestionEngine {
         ]
         var items: [CleanupItem] = []
         for (p, title) in candidates where FileManager.default.fileExists(atPath: p) {
-            items.append(CleanupItem(path: p, title: title, detail: Fmt.path(p), size: DiskScanner.size(of: p).bytes))
+            items.append(CleanupItem(path: p, title: title, detail: Fmt.path(p), size: measure(p)))
         }
         return Suggestion(id: "dev-caches", title: "Developer tool caches",
                           explanation: "Downloaded packages and models kept by developer tools. They download again when needed, which can take time. For Docker, prefer cleaning inside Docker.",
@@ -250,7 +262,7 @@ public enum SuggestionEngine {
                 for sub in ["Render Files", "Transcoded Media", "Analysis Files"] {
                     let p = ep + "/" + sub
                     guard FileManager.default.fileExists(atPath: p) else { continue }
-                    let sz = DiskScanner.size(of: p).bytes
+                    let sz = measure(p)
                     let note = sub == "Render Files" ? "Rebuilt automatically" : "Optimized and proxy media, can be rebuilt from the originals"
                     items.append(CleanupItem(path: p, title: "\(lib.name.replacingOccurrences(of: ".fcpbundle", with: "")) / \(ev): \(sub)",
                                              detail: note, size: sz))
@@ -295,7 +307,7 @@ public enum SuggestionEngine {
 
     static func unusedApps() -> Suggestion? {
         let cutoff = Date().addingTimeInterval(-180 * 86400)
-        let apps = AppInventory.installedApps().filter { !$0.isApple && ($0.lastUsed ?? .distantPast) < cutoff }
+        let apps = AppInventory.installedApps(sizeOf: measure).filter { !$0.isApple && ($0.lastUsed ?? .distantPast) < cutoff }
         let items = apps.map { CleanupItem(path: $0.path, title: $0.name, detail: $0.lastUsed == nil ? "Never opened" : nil, size: $0.size, date: $0.lastUsed) }
         return Suggestion(id: "unused-apps", title: "Apps you have not used in 6 months",
                           explanation: "Removing an app here moves only the app itself. Use the Apps screen to also remove its leftover files.",
@@ -306,7 +318,7 @@ public enum SuggestionEngine {
         var out: [Suggestion] = []
         let photos = home + "/Pictures/Photos Library.photoslibrary"
         if FileManager.default.fileExists(atPath: photos) {
-            let size = DiskScanner.size(of: photos).bytes
+            let size = measure(photos)
             if size > 5_000_000_000 {
                 out.append(Suggestion(id: "tip-photos", title: "Photos library is \(Fmt.bytes(size))",
                                       explanation: "Turn on Photos > Settings > iCloud > Optimize Mac Storage to keep full size originals in iCloud only.",
@@ -316,7 +328,7 @@ public enum SuggestionEngine {
         }
         let messages = home + "/Library/Messages/Attachments"
         if FileManager.default.fileExists(atPath: messages) {
-            let size = DiskScanner.size(of: messages).bytes
+            let size = measure(messages)
             if size > 2_000_000_000 {
                 out.append(Suggestion(id: "tip-messages", title: "Messages attachments use \(Fmt.bytes(size))",
                                       explanation: "Open Messages > Settings > General and set Keep messages to 1 Year, or review large attachments in System Settings > General > Storage > Messages.",

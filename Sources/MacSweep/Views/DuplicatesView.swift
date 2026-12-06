@@ -15,6 +15,8 @@ struct DuplicatesView: View {
                              subtitle: "Files that are exact copies of each other, byte for byte, even if their names differ.",
                              help: "MacSweep compares the real contents of files over 1 MB, not just names, so only true copies are shown. In each group one copy is marked Keep (the one that looks like the original). The others are ticked for removal. Copies made with Finder on the same disk may share storage already; those are labeled and removing them frees almost nothing.") {
                     if !state.isFindingDuplicates {
+                        Toggle("Include app data", isOn: $state.duplicatesIncludeAppData).toggleStyle(.checkbox)
+                            .help("Off (recommended): only your own files. On: also copies inside apps' data and hidden folders. Removing those can break apps, so only for advanced users.")
                         Button(state.duplicatesSearched ? "Search Again" : "Find Duplicates") { state.findDuplicates() }
                             .buttonStyle(.borderedProminent).controlSize(.large)
                             .help("Compare the contents of every file over 1 MB. Takes a little while on big disks.")
@@ -109,6 +111,7 @@ struct DuplicatesView: View {
 struct DuplicateGroupCard: View {
     @EnvironmentObject var state: AppState
     let group: DuplicateGroup
+    @State private var showAll = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -129,7 +132,7 @@ struct DuplicateGroupCard: View {
                 Button { QuickLook.show(group.files[0].path) } label: { Image(systemName: "eye") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Preview the file")
             }
-            ForEach(group.files) { f in
+            ForEach(showAll ? group.files : Array(group.files.prefix(5))) { f in
                 HStack(spacing: 10) {
                     Toggle("", isOn: Binding(get: { state.duplicateSelection.contains(f.path) },
                                              set: { if $0 { state.duplicateSelection.insert(f.path) } else { state.duplicateSelection.remove(f.path) } }))
@@ -155,6 +158,10 @@ struct DuplicateGroupCard: View {
                     Divider()
                     FileContextMenu(path: f.path, size: f.size)
                 }
+            }
+            if group.files.count > 5 {
+                Button(showAll ? "Show fewer" : "Show all \(group.files.count) copies") { showAll.toggle() }
+                    .buttonStyle(.link).padding(.leading, 38)
             }
         }
         .card()

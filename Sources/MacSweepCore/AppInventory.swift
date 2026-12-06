@@ -14,27 +14,33 @@ public struct InstalledApp: Identifiable, Hashable, Sendable {
 }
 
 public enum AppInventory {
-    public static func installedApps() -> [InstalledApp] {
+    /// All apps, measured in parallel. Pass a size lookup to reuse scan results.
+    public static func installedApps(sizeOf: ((String) -> Int64)? = nil) -> [InstalledApp] {
         let folders = ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"]
-        var out: [InstalledApp] = []
+        var paths: [String] = []
         var seen = Set<String>()
         for folder in folders {
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder) else { continue }
             for n in names where n.hasSuffix(".app") {
                 let p = folder + "/" + n
-                guard seen.insert(p).inserted else { continue }
-                let b = Bundle(path: p)
-                let info = b?.infoDictionary
-                out.append(InstalledApp(
-                    path: p,
-                    name: (n as NSString).deletingPathExtension,
-                    bundleID: b?.bundleIdentifier,
-                    version: info?["CFBundleShortVersionString"] as? String,
-                    size: DiskScanner.size(of: p).bytes,
-                    lastUsed: lastUsed(p)))
+                if seen.insert(p).inserted { paths.append(p) }
             }
         }
-        return out.sorted { $0.size > $1.size }
+        var out = [InstalledApp?](repeating: nil, count: paths.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: paths.count) { i in
+            let p = paths[i]
+            let b = Bundle(path: p)
+            let app = InstalledApp(
+                path: p,
+                name: ((p as NSString).lastPathComponent as NSString).deletingPathExtension,
+                bundleID: b?.bundleIdentifier,
+                version: b?.infoDictionary?["CFBundleShortVersionString"] as? String,
+                size: sizeOf?(p) ?? DiskScanner.size(of: p).bytes,
+                lastUsed: lastUsed(p))
+            lock.withLock { out[i] = app }
+        }
+        return out.compactMap { $0 }.sorted { $0.size > $1.size }
     }
 
     static func lastUsed(_ path: String) -> Date? {

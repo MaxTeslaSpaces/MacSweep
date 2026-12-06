@@ -186,6 +186,8 @@ final class AppState: ObservableObject {
 
     // MARK: duplicates
 
+    @Published var duplicatesIncludeAppData = false
+
     func findDuplicates() {
         guard let root, !isFindingDuplicates else { return }
         isFindingDuplicates = true
@@ -193,7 +195,8 @@ final class AppState: ObservableObject {
         duplicateSelection = []
         let progress = DuplicateProgress()
         duplicateProgress = progress
-        let files = root.allFiles(minSize: 1_000_000).filter { $0.kind == .file }
+        let includeAll = duplicatesIncludeAppData
+        let files = root.allFiles(minSize: 1_000_000).filter { $0.kind == .file && (includeAll || Safety.isUserContent($0.path)) }
             .map { (path: Safety.normalized($0.path), size: $0.size, modified: $0.modified) }
         let timer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -254,8 +257,11 @@ final class AppState: ObservableObject {
     func loadApps() {
         guard !isLoadingApps else { return }
         isLoadingApps = true
+        let lookup: ((String) -> Int64)? = root.map { t in
+            { (p: String) -> Int64 in t.find(p)?.size ?? DiskScanner.size(of: p).bytes }
+        }
         Task.detached(priority: .userInitiated) {
-            let list = AppInventory.installedApps()
+            let list = AppInventory.installedApps(sizeOf: lookup)
             await MainActor.run {
                 self.apps = list
                 self.isLoadingApps = false
