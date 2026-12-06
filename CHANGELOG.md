@@ -1,5 +1,9 @@
 # What's new in MacSweep
 
+## 0.3.1
+* History now includes cleanups you made with earlier versions (read once from MacSweep's cleanup record).
+* Large Files: the table now uses the full window.
+
 ## 0.3.0
 * See how much every cleanup saved. After each run, the result window shows This run: how much, which items, and whether the space is already freed or still waiting in the Trash.
 * New History screen: total space freed, what is waiting in the Trash (with an Empty Trash button), what you cleaned this month, and every run by day with the files it removed.

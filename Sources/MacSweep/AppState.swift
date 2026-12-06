@@ -97,6 +97,13 @@ final class AppState: ObservableObject {
     }()
 
     init() {
+        if demo == nil {
+            Task.detached(priority: .utility) {
+                if SavingsLog.importOldLogIfNeeded() > 0 {
+                    await MainActor.run { self.savingsRuns = SavingsLog.all() }
+                }
+            }
+        }
         guard let demo else { return }
         let map: [String: Screen] = ["overview": .overview, "spacemap": .spaceMap, "cleanup": .suggestions,
                                      "largefiles": .largeFiles, "duplicates": .duplicates, "apps": .apps, "organize": .organize, "history": .history]

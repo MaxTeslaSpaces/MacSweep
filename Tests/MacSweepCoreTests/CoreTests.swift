@@ -166,3 +166,30 @@ final class SavingsTests: XCTestCase {
         XCTAssertEqual(t.thisMonth, 150)
     }
 }
+
+final class LogImportTests: XCTestCase {
+    func testRunsFromOldLog() {
+        let log = """
+        2026-12-06T04:30:00Z  Trashed /Users/me/Downloads/a.dmg (1.2 GB)
+        2026-12-06T04:30:01Z  Trashed /Users/me/Library/Caches/x with permission (300 MB)
+        2026-12-06T04:31:00Z  Organized 4 files in /Users/me/Desktop
+        2026-12-06T04:40:00Z  Emptied Trash (1,5 GB)
+        2026-12-06T04:50:00Z  Trashed /Users/me/Movies/old.mov (2 GB)
+        2026-12-06T05:00:00Z  Merged /Users/me/b.mov into a clone of /Users/me/c.mov (500 MB)
+        2026-12-06T06:00:00Z  Trashed /Users/me/later.mov (9 GB)
+        """
+        let cutoff = ISO8601DateFormatter().date(from: "2026-12-06T05:30:00Z")!
+        let runs = SavingsLog.runsFromLog(log, before: cutoff)
+        XCTAssertEqual(runs.count, 4)
+        XCTAssertEqual(runs[0].kind, .trashed)
+        XCTAssertEqual(runs[0].count, 2)
+        XCTAssertEqual(runs[0].bytes, 1_500_000_000)
+        XCTAssertTrue(runs[0].isFreed)
+        XCTAssertEqual(runs[1].kind, .emptiedTrash)
+        XCTAssertEqual(runs[1].bytes, 1_500_000_000)
+        XCTAssertFalse(runs[2].isFreed)
+        XCTAssertEqual(runs[2].bytes, 2_000_000_000)
+        XCTAssertEqual(runs[3].kind, .merged)
+        XCTAssertEqual(SavingsLog.parseSize("Zero KB"), 0)
+    }
+}
