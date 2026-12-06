@@ -68,7 +68,7 @@ struct LargeFilesView: View {
                             .help("Only show files bigger than this")
                         Text(Fmt.bytes(Int64(minSizeMB * 1_000_000))).monospacedDigit().frame(width: 70, alignment: .leading)
                     }
-                    Toggle("Include app and system files", isOn: $includeAppData).toggleStyle(.checkbox)
+                    Toggle("Include app files", isOn: $includeAppData).toggleStyle(.checkbox).lineLimit(1).fixedSize()
                         .help("Off: only your own files (documents, videos, downloads). On: also files inside apps' data folders and hidden folders, for advanced users.")
                     Spacer()
                     Text("\(list.count) files · \(Fmt.bytes(list.reduce(0) { $0 + $1.size }))").foregroundStyle(.secondary)
@@ -98,6 +98,7 @@ struct LargeFilesView: View {
                     NSWorkspace.shared.activateFileViewerSelecting(ids.map { URL(fileURLWithPath: $0) })
                 }
                 .frame(maxHeight: .infinity)
+                .layoutPriority(1)
 
                 let chosen = list.filter { selection.contains($0.id) }
                 HStack {
