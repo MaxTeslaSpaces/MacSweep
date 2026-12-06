@@ -150,7 +150,7 @@ public enum DiskScanner {
         }
 
         func finishDirectory() {
-            guard var p = stack.popLast() else { return }
+            guard let p = stack.popLast() else { return }
             if p.smallCount > 0 {
                 let s = FileNode(name: smallName(p.smallCount), path: p.node.path, kind: .smallFiles,
                                  size: p.smallSize, fileCount: p.smallCount)
