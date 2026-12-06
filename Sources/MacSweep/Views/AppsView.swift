@@ -44,7 +44,7 @@ struct AppsView: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(app.size < 0 ? "Measuring…" : Fmt.bytes(app.size)).monospacedDigit()
                                 .foregroundStyle(app.size < 0 ? .secondary : .primary)
-                            Text(app.lastUsed == nil ? "Never opened" : "Opened \(Fmt.relative(app.lastUsed))")
+                            Text(app.lastUsed == nil ? "No record of use" : "Opened \(Fmt.relative(app.lastUsed))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .frame(width: 160, alignment: .trailing)

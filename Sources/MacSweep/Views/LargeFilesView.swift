@@ -74,6 +74,7 @@ struct LargeFilesView: View {
                     Text("\(list.count) files · \(Fmt.bytes(list.reduce(0) { $0 + $1.size }))").foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 28).padding(.bottom, 10)
+                .fixedSize(horizontal: false, vertical: true)
 
                 Table(list, selection: $selection, sortOrder: $sortOrder) {
                     TableColumn("Name", value: \.name) { r in
@@ -96,6 +97,7 @@ struct LargeFilesView: View {
                 } primaryAction: { ids in
                     NSWorkspace.shared.activateFileViewerSelecting(ids.map { URL(fileURLWithPath: $0) })
                 }
+                .frame(maxHeight: .infinity)
 
                 let chosen = list.filter { selection.contains($0.id) }
                 HStack {

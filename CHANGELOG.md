@@ -1,5 +1,10 @@
 # What's new in MacSweep
 
+## 0.2.1
+* Large Files layout tidied.
+* More developer folders explained (.NET, Bun, Deno, Python versions, LM Studio).
+* Apps with no usage record now say so honestly instead of Never opened.
+
 ## 0.2.0
 * Every item now explains itself. Next to each folder and file you see a label (Safe to delete, Delete with care, Keep) and a one line description. Click the (i) button for the full story: what it is, which app uses it (and whether that app is open, installed or gone), what happens if you delete it, and our advice.
 * Ask Claude: for anything MacSweep does not recognize, one click asks Claude through your Claude Code subscription. Only names are sent, never file contents. Answers are remembered.
