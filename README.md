@@ -25,4 +25,4 @@ After that, MacSweep updates itself: when a new version is out, a blue banner ap
 
 * `swift test` runs the tests, `scripts/build_app.sh` builds `build/MacSweep.app`.
 * Every push is built and tested on GitHub (Actions > Build and test), with screenshots of each screen.
-* To ship an update: bump `VERSION`, add a section to `CHANGELOG.md`, push a tag `vX.Y.Z`. The Release workflow signs the app and publishes it; every installed copy offers the update.
+* To ship an update: bump `VERSION`, add a section to `CHANGELOG.md`, push to main. The Release workflow signs the app and publishes it; every installed copy offers the update.

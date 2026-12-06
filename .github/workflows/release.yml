@@ -1,7 +1,10 @@
 name: Release
+# Ships a release whenever VERSION changes on main (or when run by hand).
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,9 +14,21 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Read version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(tr -d ' \n' < VERSION)"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          echo "TAG=v$V" >> "$GITHUB_ENV"
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$V already exists, nothing to do"; echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
       - name: Unit tests
+        if: env.SKIP != '1'
         run: swift test
       - name: Load signing certificate
+        if: env.SKIP != '1'
         env:
           CERT_P12: ${{ secrets.MACSWEEP_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.MACSWEEP_CERT_PASSWORD }}
@@ -30,18 +45,20 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
           echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
       - name: Build signed app
+        if: env.SKIP != '1'
         env:
           SIGN_IDENTITY: "2FEE1CCCB033FE8583928D7613C0DED0E9FBE2B8"
         run: |
-          VERSION="${GITHUB_REF_NAME#v}" BUILD_NUMBER="${{ github.run_number }}" scripts/build_app.sh
+          BUILD_NUMBER="${{ github.run_number }}" scripts/build_app.sh
           codesign -v -R='identifier "com.maxteslaspaces.macsweep" and certificate leaf = H"2fee1cccb033fe8583928d7613c0ded0e9fbe2b8"' build/MacSweep.app
       - name: Release notes
+        if: env.SKIP != '1'
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
           awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "MacSweep $VERSION" > notes.md
           cat notes.md
       - name: Publish
+        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/MacSweep.zip --title "MacSweep ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        run: gh release create "$TAG" build/MacSweep.zip --target "$GITHUB_SHA" --title "MacSweep $VERSION" --notes-file notes.md
