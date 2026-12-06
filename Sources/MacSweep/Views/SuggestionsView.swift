@@ -163,7 +163,9 @@ struct ItemRow: View {
             FileIcon(path: item.path, size: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1).truncationMode(.middle)
-                if let d = item.detail { Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                if let d = item.detail {
+                    Text(d).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).help(d)
+                }
             }
             Spacer()
             if let date = item.date {

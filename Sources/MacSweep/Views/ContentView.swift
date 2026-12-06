@@ -74,7 +74,7 @@ struct AccessBanner: View {
             Image(systemName: "lock.shield").font(.title2).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Give MacSweep Full Disk Access").font(.headline)
-                Text("Without it macOS hides Mail, Messages, Safari and other folders, and asks you about every folder. Click Open Settings, turn on MacSweep, then click Restart.")
+                Text("Click Open Settings and switch on MacSweep. If it is not in the list, click the + button and pick MacSweep from Applications. Then click Restart MacSweep.")
                     .font(.callout).foregroundStyle(.secondary).lineLimit(3)
             }
             Spacer()

@@ -118,3 +118,17 @@ final class LookupTests: XCTestCase {
         XCTAssertTrue(Safety.isUserContent("/System/Volumes/Data" + h + "/Desktop/a.png"))
     }
 }
+
+final class AppActivityTests: XCTestCase {
+    func testActivityFromPreferencesWhenSpotlightHasNothing() throws {
+        let bid = "com.macsweep.test.\(UUID().uuidString)"
+        let pref = NSHomeDirectory() + "/Library/Preferences/\(bid).plist"
+        try FileManager.default.createDirectory(atPath: NSHomeDirectory() + "/Library/Preferences", withIntermediateDirectories: true)
+        try Data("<plist/>".utf8).write(to: URL(fileURLWithPath: pref))
+        defer { try? FileManager.default.removeItem(atPath: pref) }
+        let d = AppInventory.lastActivity(appPath: "/nonexistent/Fake.app", bundleID: bid, name: "Fake \(UUID().uuidString)")
+        XCTAssertNotNil(d)
+        XCTAssertLessThan(abs(d!.timeIntervalSinceNow), 120)
+        XCTAssertNil(AppInventory.lastActivity(appPath: "/nonexistent/Fake.app", bundleID: "com.none.\(UUID().uuidString)", name: "None \(UUID().uuidString)"))
+    }
+}

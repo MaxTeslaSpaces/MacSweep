@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        if !Permissions.hasFullDiskAccess { Permissions.registerForFullDiskAccess() }
         NSApp.activate(ignoringOtherApps: true)
         // Make sure the window fits on smaller screens (for example a 13 inch MacBook Air).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {

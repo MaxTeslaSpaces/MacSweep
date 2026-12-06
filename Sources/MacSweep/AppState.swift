@@ -268,6 +268,8 @@ final class AppState: ObservableObject {
             { (p: String) -> Int64 in t.find(p)?.size ?? DiskScanner.size(of: p).bytes }
         }
         Task.detached(priority: .userInitiated) {
+            let quick = AppInventory.installedApps(measure: false)
+            await MainActor.run { self.apps = quick }
             let list = AppInventory.installedApps(sizeOf: lookup)
             await MainActor.run {
                 self.apps = list

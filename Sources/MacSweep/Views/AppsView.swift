@@ -21,7 +21,7 @@ struct AppsView: View {
             HStack {
                 Toggle("Hide apps that come with macOS", isOn: $hideApple).toggleStyle(.checkbox)
                 Spacer()
-                Text("\(shown.count) apps · \(Fmt.bytes(shown.reduce(0) { $0 + $1.size }))").foregroundStyle(.secondary)
+                Text("\(shown.count) apps · \(Fmt.bytes(shown.reduce(0) { $0 + max($1.size, 0) }))").foregroundStyle(.secondary)
                 Button { state.loadApps() } label: { Image(systemName: "arrow.clockwise") }.help("Reload the list of apps")
             }
             .padding(.horizontal, 28).padding(.bottom, 8)
@@ -29,7 +29,7 @@ struct AppsView: View {
             if state.isLoadingApps && state.apps.isEmpty {
                 ProgressView("Measuring your apps…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                let maxSize = Double(shown.first?.size ?? 1)
+                let maxSize = Double(max(shown.map(\.size).max() ?? 1, 1))
                 List(shown) { app in
                     HStack(spacing: 12) {
                         FileIcon(path: app.path, size: 34)
@@ -38,11 +38,12 @@ struct AppsView: View {
                                 Text(app.name).font(.headline)
                                 if let v = app.version { Text(v).font(.caption).foregroundStyle(.secondary) }
                             }
-                            SizeBar(fraction: Double(app.size) / maxSize).frame(maxWidth: 260)
+                            SizeBar(fraction: Double(max(app.size, 0)) / maxSize).frame(maxWidth: 260)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
-                            Text(Fmt.bytes(app.size)).monospacedDigit()
+                            Text(app.size < 0 ? "Measuring…" : Fmt.bytes(app.size)).monospacedDigit()
+                                .foregroundStyle(app.size < 0 ? .secondary : .primary)
                             Text(app.lastUsed == nil ? "Never opened" : "Opened \(Fmt.relative(app.lastUsed))")
                                 .font(.caption).foregroundStyle(.secondary)
                         }

@@ -8,14 +8,18 @@ public struct InstalledApp: Identifiable, Hashable, Sendable {
     public let bundleID: String?
     public let version: String?
     public let size: Int64
+    /// Best estimate of when the app was last used (Spotlight, plus the app's own settings and cache files).
     public let lastUsed: Date?
+    /// When the app was installed or last updated.
+    public let installed: Date?
 
     public var isApple: Bool { bundleID?.hasPrefix("com.apple.") ?? false }
 }
 
 public enum AppInventory {
     /// All apps, measured in parallel. Pass a size lookup to reuse scan results.
-    public static func installedApps(sizeOf: ((String) -> Int64)? = nil) -> [InstalledApp] {
+    /// - measure: false returns the list right away with size -1 ("still measuring").
+    public static func installedApps(sizeOf: ((String) -> Int64)? = nil, measure: Bool = true) -> [InstalledApp] {
         let folders = ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"]
         var paths: [String] = []
         var seen = Set<String>()
@@ -31,21 +35,60 @@ public enum AppInventory {
         DispatchQueue.concurrentPerform(iterations: paths.count) { i in
             let p = paths[i]
             let b = Bundle(path: p)
+            let name = ((p as NSString).lastPathComponent as NSString).deletingPathExtension
             let app = InstalledApp(
                 path: p,
-                name: ((p as NSString).lastPathComponent as NSString).deletingPathExtension,
+                name: name,
                 bundleID: b?.bundleIdentifier,
                 version: b?.infoDictionary?["CFBundleShortVersionString"] as? String,
-                size: sizeOf?(p) ?? DiskScanner.size(of: p).bytes,
-                lastUsed: lastUsed(p))
+                size: measure ? (sizeOf?(p) ?? DiskScanner.size(of: p).bytes) : -1,
+                lastUsed: lastActivity(appPath: p, bundleID: b?.bundleIdentifier, name: name),
+                installed: installDate(p))
             lock.withLock { out[i] = app }
         }
-        return out.compactMap { $0 }.sorted { $0.size > $1.size }
+        return out.compactMap { $0 }.sorted { $0.size == $1.size ? $0.name < $1.name : $0.size > $1.size }
     }
 
     static func lastUsed(_ path: String) -> Date? {
         guard let item = MDItemCreate(kCFAllocatorDefault, path as CFString) else { return nil }
         return MDItemCopyAttribute(item, kMDItemLastUsedDate) as? Date
+    }
+
+    /// Spotlight often has no "last opened" date for apps that update themselves or are launched by other apps.
+    /// So we also look at when the app last wrote its own settings, caches and saved state, and take the latest.
+    public static func lastActivity(appPath: String, bundleID: String?, name: String) -> Date? {
+        var dates: [Date] = []
+        if let d = lastUsed(appPath) { dates.append(d) }
+        let lib = NSHomeDirectory() + "/Library"
+        var places = ["\(lib)/Application Support/\(name)", "\(lib)/Caches/\(name)", "\(lib)/Logs/\(name)"]
+        if let bid = bundleID {
+            places += ["\(lib)/Preferences/\(bid).plist", "\(lib)/Application Support/\(bid)", "\(lib)/Caches/\(bid)",
+                       "\(lib)/Saved Application State/\(bid).savedState", "\(lib)/HTTPStorages/\(bid)",
+                       "\(lib)/Containers/\(bid)/Data/Library/Preferences", "\(lib)/WebKit/\(bid)"]
+        }
+        let fm = FileManager.default
+        for p in places {
+            guard let a = try? fm.attributesOfItem(atPath: p), let d = a[.modificationDate] as? Date else { continue }
+            dates.append(d)
+            // Folder dates only change when files are added or removed, so peek at the newest few files inside too.
+            if (a[.type] as? FileAttributeType) == .typeDirectory,
+               let kids = try? fm.contentsOfDirectory(atPath: p) {
+                for k in kids.prefix(60) {
+                    if let kd = (try? fm.attributesOfItem(atPath: p + "/" + k))?[.modificationDate] as? Date { dates.append(kd) }
+                }
+            }
+        }
+        // Never trust a date in the future (bad clocks, odd files).
+        return dates.filter { $0 <= Date().addingTimeInterval(3600) }.max()
+    }
+
+    static func installDate(_ path: String) -> Date? {
+        var dates: [Date] = []
+        if let item = MDItemCreate(kCFAllocatorDefault, path as CFString),
+           let d = MDItemCopyAttribute(item, kMDItemDateAdded) as? Date { dates.append(d) }
+        if let d = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date { dates.append(d) }
+        if let d = (try? FileManager.default.attributesOfItem(atPath: path + "/Contents/Info.plist"))?[.modificationDate] as? Date { dates.append(d) }
+        return dates.max()
     }
 
     /// Files an app leaves behind in the Library folder, found by its bundle identifier and name.

@@ -145,7 +145,19 @@ public enum Permissions {
         return !anyExists
     }
 
+    /// Touch a protected file once, so macOS adds MacSweep to the Full Disk Access list (switched off)
+    /// and the user only needs to flip the switch.
+    public static func registerForFullDiskAccess() {
+        let home = NSHomeDirectory()
+        for p in ["/Library/Application Support/com.apple.TCC/TCC.db", home + "/Library/Safari/Bookmarks.plist",
+                  home + "/Library/Mail", home + "/Library/Messages/chat.db"] {
+            if let h = FileHandle(forReadingAtPath: p) { try? h.close() }
+            _ = try? FileManager.default.contentsOfDirectory(atPath: p)
+        }
+    }
+
     public static func openFullDiskAccessSettings() {
+        registerForFullDiskAccess()
         let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
         NSWorkspace.shared.open(url)
     }

@@ -1,5 +1,11 @@
 # What's new in MacSweep
 
+## 0.1.2
+* Apps you use are no longer listed as unused: MacSweep now also checks each app's own settings and cache activity, skips apps that are open or recently installed, and never guesses when it cannot tell.
+* Developer and AI caches (npm, Hugging Face and others) now explain in plain words what they are and what happens if you remove them.
+* MacSweep adds itself to the Full Disk Access list, so you only need to flip the switch.
+* The Apps screen shows your apps right away and fills in sizes as they are measured.
+
 ## 0.1.1
 * Pages no longer slide out of the window.
 * Cleanup suggestions appear one by one as they are found, much faster.

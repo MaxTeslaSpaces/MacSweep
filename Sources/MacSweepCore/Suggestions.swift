@@ -211,26 +211,30 @@ public enum SuggestionEngine {
     }
 
     static func devCaches() -> Suggestion? {
-        let candidates: [(String, String)] = [
-            (home + "/.npm/_cacache", "npm package cache"),
-            (home + "/.yarn/cache", "Yarn cache"),
-            (home + "/Library/pnpm/store", "pnpm store"),
-            (home + "/.gradle/caches", "Gradle cache"),
-            (home + "/.m2/repository", "Maven repository"),
-            (home + "/.cache/pip", "pip cache"),
-            (home + "/.cache/huggingface", "Hugging Face models"),
-            (home + "/.cargo/registry", "Rust crate cache"),
-            (home + "/go/pkg/mod", "Go module cache"),
-            (home + "/.cocoapods/repos", "CocoaPods specs"),
-            (home + "/Library/Containers/com.docker.docker/Data/vms", "Docker disk image"),
-            (home + "/.ollama/models", "Ollama models"),
+        // (folder, name, what it is in plain words)
+        let candidates: [(String, String, String)] = [
+            (home + "/.npm/_cacache", "npm package cache",
+             "Copies of code libraries downloaded by tools built on Node.js, such as Claude Code and Codex. Removing it is harmless; they download again when needed."),
+            (home + "/.yarn/cache", "Yarn cache", "Code libraries downloaded by the Yarn tool for web projects. They download again when needed."),
+            (home + "/Library/pnpm/store", "pnpm store", "Code libraries downloaded by the pnpm tool for web projects. They download again when needed."),
+            (home + "/.gradle/caches", "Gradle cache", "Build files for Android and Java projects. Rebuilt automatically."),
+            (home + "/.m2/repository", "Maven repository", "Java code libraries. They download again when needed."),
+            (home + "/.cache/pip", "pip cache", "Python packages kept after installing. Safe to remove."),
+            (home + "/.cache/huggingface", "Hugging Face AI models",
+             "AI models downloaded by apps or tools that run AI on this Mac. Can be very large. If removed, the tool that uses them downloads them again (slowly) next time."),
+            (home + "/.cargo/registry", "Rust crate cache", "Code libraries for Rust projects. They download again when needed."),
+            (home + "/go/pkg/mod", "Go module cache", "Code libraries for Go projects. They download again when needed."),
+            (home + "/.cocoapods/repos", "CocoaPods specs", "Index of iPhone app libraries. Downloads again when needed."),
+            (home + "/Library/Containers/com.docker.docker/Data/vms", "Docker disk image",
+             "Everything inside Docker. Better cleaned from inside Docker (Troubleshoot > Clean / Purge data)."),
+            (home + "/.ollama/models", "Ollama AI models", "AI models for the Ollama app. Removing them means downloading them again to use them."),
         ]
         var items: [CleanupItem] = []
-        for (p, title) in candidates where FileManager.default.fileExists(atPath: p) {
-            items.append(CleanupItem(path: p, title: title, detail: Fmt.path(p), size: measure(p)))
+        for (p, title, what) in candidates where FileManager.default.fileExists(atPath: p) {
+            items.append(CleanupItem(path: p, title: title, detail: what, size: measure(p)))
         }
         return Suggestion(id: "dev-caches", title: "Developer tool caches",
-                          explanation: "Downloaded packages and models kept by developer tools. They download again when needed, which can take time. For Docker, prefer cleaning inside Docker.",
+                          explanation: "Downloads kept by coding and AI tools so they do not have to fetch them again. None of it is your own work. Each item below says what it is. If you do not use these tools, they are safe to remove.",
                           category: .developer, safeness: .review, icon: "terminal", items: items)
     }
 
@@ -315,8 +319,14 @@ public enum SuggestionEngine {
 
     static func unusedApps() -> Suggestion? {
         let cutoff = Date().addingTimeInterval(-180 * 86400)
-        let apps = AppInventory.installedApps(sizeOf: measure).filter { !$0.isApple && ($0.lastUsed ?? .distantPast) < cutoff }
-        let items = apps.map { CleanupItem(path: $0.path, title: $0.name, detail: $0.lastUsed == nil ? "Never opened" : nil, size: $0.size, date: $0.lastUsed) }
+        // Only apps with clear evidence of no use: not open now, not installed or updated recently,
+        // and a known last use more than 6 months ago. Unknown is never treated as unused.
+        let apps = AppInventory.installedApps(sizeOf: measure).filter { app in
+            guard !app.isApple, !AppInventory.isRunning(bundleID: app.bundleID),
+                  let used = app.lastUsed, used < cutoff else { return false }
+            return (app.installed ?? .distantFuture) < cutoff
+        }
+        let items = apps.map { CleanupItem(path: $0.path, title: $0.name, detail: "Last used \(Fmt.date($0.lastUsed))", size: $0.size, date: $0.lastUsed) }
         return Suggestion(id: "unused-apps", title: "Apps you have not used in 6 months",
                           explanation: "Removing an app here moves only the app itself. Use the Apps screen to also remove its leftover files.",
                           category: .apps, safeness: .review, icon: "app.dashed", items: items)
